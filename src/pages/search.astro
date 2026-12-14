@@ -1,0 +1,143 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { withBase } from '../lib/paths.ts';
+
+const base = import.meta.env.BASE_URL;
+const indexUrl = withBase('search-index.json', base);
+---
+
+<BaseLayout title="Search" activeNav="search">
+  <h1>Search</h1>
+  <input
+    class="searchbox"
+    id="q"
+    type="search"
+    data-index-url={indexUrl}
+    placeholder="Search titles and text, e.g. “Crusade Prayer”, “Warning”, “Rosary”"
+    autofocus
+  />
+  <p class="status" id="status">
+    Loading search index…
+  </p>
+  <div id="results" />
+</BaseLayout>
+
+<script>
+  interface SearchEntry {
+    kind: 'page' | 'resource';
+    slug: string;
+    href: string;
+    title: string;
+    date: string;
+    section: string;
+    text: string;
+  }
+
+  const input = document.getElementById('q') as HTMLInputElement | null;
+  const resultsEl = document.getElementById('results');
+  const statusEl = document.getElementById('status');
+
+  if (input && resultsEl && statusEl) {
+    let data: SearchEntry[] = [];
+    let loaded = false;
+
+    const initialQ = new URLSearchParams(window.location.search).get('q');
+    if (initialQ && !input.value) {
+      input.value = initialQ;
+    }
+
+    const esc = (s: string): string =>
+      s.replace(
+        /[&<>"]/g,
+        (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] || c
+      );
+
+    const highlight = (text: string, terms: string[]): string => {
+      let out = esc(text);
+      for (const term of terms) {
+        if (!term) continue;
+        const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        out = out.replace(new RegExp(`(${escaped})`, 'gi'), '<mark>$1</mark>');
+      }
+      return out;
+    };
+
+    const syncQueryParam = (rawQuery: string): void => {
+      const url = new URL(window.location.href);
+      if (rawQuery.trim()) url.searchParams.set('q', rawQuery.trim());
+      else url.searchParams.delete('q');
+      window.history.replaceState(null, '', url);
+    };
+
+    const run = (): void => {
+      if (!loaded) return;
+      const raw = input.value;
+      const q = raw.trim().toLowerCase();
+      resultsEl.innerHTML = '';
+
+      if (!q) {
+        statusEl.textContent = `${data.length} pages indexed.`;
+        return;
+      }
+
+      const terms = q.split(/\s+/).filter(Boolean);
+      const hits: Array<{ entry: SearchEntry; score: number }> = [];
+
+      for (const entry of data) {
+        const hay = `${entry.title} ${entry.date} ${entry.section} ${entry.text}`.toLowerCase();
+        if (!terms.every((t) => hay.includes(t))) continue;
+
+        let score = 0;
+        const lowerTitle = entry.title.toLowerCase();
+        for (const t of terms) {
+          if (lowerTitle.includes(t)) score += 10;
+        }
+        hits.push({ entry, score });
+      }
+
+      hits.sort((a, b) => b.score - a.score);
+      statusEl.textContent = `${hits.length} ${hits.length === 1 ? 'result' : 'results'}`;
+
+      const frag = document.createDocumentFragment();
+      for (const { entry } of hits.slice(0, 100)) {
+        const lower = entry.text.toLowerCase();
+        const pos = lower.indexOf(terms[0]);
+        const start = Math.max(0, pos - 90);
+        const snippet =
+          (start > 0 ? '…' : '') +
+          entry.text.slice(start, start + 260) +
+          (start + 260 < entry.text.length ? '…' : '');
+
+        const div = document.createElement('div');
+        div.className = 'result';
+        div.innerHTML =
+          `<h3><a href="${esc(entry.href)}">${highlight(entry.title, terms)}</a></h3>` +
+          `<p class="meta">${esc(entry.section)}${entry.date ? ` · ${esc(entry.date)}` : ''}</p>` +
+          `<p>${pos >= 0 ? highlight(snippet, terms) : esc(snippet)}</p>`;
+        frag.appendChild(div);
+      }
+      resultsEl.appendChild(frag);
+    };
+
+    input.addEventListener('input', () => {
+      syncQueryParam(input.value);
+      run();
+    });
+
+    const indexUrl = input.dataset.indexUrl || '/search-index.json';
+    fetch(indexUrl)
+      .then((res) => {
+        if (!res.ok) throw new Error(`Failed to load search index (${res.status})`);
+        return res.json() as Promise<SearchEntry[]>;
+      })
+      .then((entries) => {
+        data = entries;
+        loaded = true;
+        run();
+      })
+      .catch((err) => {
+        statusEl.textContent = 'Could not load the search index.';
+        console.error(err);
+      });
+  }
+</script>

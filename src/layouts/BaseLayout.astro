@@ -1,0 +1,76 @@
+---
+import '../styles/global.css';
+import ThemeSwitch from '../components/ThemeSwitch.astro';
+import { getMessagesArchive } from '../lib/archive.ts';
+import { withBase } from '../lib/paths.ts';
+
+interface Props {
+  title: string;
+  activeNav?: 'contents' | 'intro' | 'search' | 'resources';
+}
+
+const { title, activeNav } = Astro.props;
+const base = import.meta.env.BASE_URL;
+const archive = getMessagesArchive();
+const captured = archive.fetchedAt.slice(0, 10);
+const introSlug = archive.intro.slug;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title} — Book of Truth</title>
+    <script is:inline>
+      try {
+        const t = localStorage.getItem('bot-theme');
+        if (t === 'light' || t === 'dark') {
+          document.documentElement.setAttribute('data-theme', t);
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    </script>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="site">
+        <a href={withBase('', base)}>Book of Truth</a>
+        <nav>
+          <a href={withBase('', base)} aria-current={activeNav === 'contents' ? 'page' : undefined}>
+            Contents
+          </a>
+          <a
+            href={withBase(`pages/${introSlug}`, base)}
+            aria-current={activeNav === 'intro' ? 'page' : undefined}
+          >
+            Introduction
+          </a>
+          <a
+            href={withBase('search', base)}
+            aria-current={activeNav === 'search' ? 'page' : undefined}
+          >
+            Search
+          </a>
+          <a
+            href={withBase('resources', base)}
+            aria-current={activeNav === 'resources' ? 'page' : undefined}
+          >
+            Resources
+          </a>
+          <ThemeSwitch />
+        </nav>
+      </header>
+
+      <main>
+        <slot />
+      </main>
+
+      <footer class="site">
+        Archive of <a href={archive.source}>botmission.org</a>, captured {captured}. All content
+        belongs to the original publisher. Unofficial personal archive; no endorsement implied.
+      </footer>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,64 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getOrderedPages } from '../../lib/archive.ts';
+import { localiseBodyHtml, withBase } from '../../lib/paths.ts';
+import type { MessagePage, PageNeighbour } from '../../lib/types.ts';
+
+export function getStaticPaths() {
+  return getOrderedPages().map(({ page, prev, next }) => ({
+    params: { slug: page.slug },
+    props: { page, prev, next },
+  }));
+}
+
+interface Props {
+  page: MessagePage;
+  prev: PageNeighbour | null;
+  next: PageNeighbour | null;
+}
+
+const { page, prev, next } = Astro.props;
+const base = import.meta.env.BASE_URL;
+const isIntro = page.kind === 'intro';
+const heading = page.number ? `${page.number} ${page.title}` : page.title;
+const articleHtml = localiseBodyHtml(page.bodyHtml, base);
+---
+
+<BaseLayout title={page.title} activeNav={isIntro ? 'intro' : undefined}>
+  <div class="crumbs">
+    <a href={withBase('', base)}>Contents</a>
+    {!isIntro && page.sectionSlug && page.sectionTitle && (
+      <>
+        {' › '}
+        <a href={withBase(page.sectionSlug, base)}>{page.sectionTitle}</a>
+        {!page.groupDirect && page.groupTitle ? ` › ${page.groupTitle}` : ''}
+      </>
+    )}
+  </div>
+
+  <h1>{heading}</h1>
+
+  <p class="meta">
+    {page.date ? `${page.date} · ` : ''}
+    <a href={page.url}>Original page</a>
+  </p>
+
+  <article set:html={articleHtml} />
+
+  <nav class="pager">
+    {prev ? (
+      <a class="prev" href={withBase(`pages/${prev.slug}`, base)}>
+        ← {prev.title}
+      </a>
+    ) : (
+      <span />
+    )}
+    {next ? (
+      <a class="next" href={withBase(`pages/${next.slug}`, base)}>
+        {next.title} →
+      </a>
+    ) : (
+      <span />
+    )}
+  </nav>
+</BaseLayout>

@@ -1,0 +1,9 @@
+dist/
+.astro/
+.github/
+public/
+node_modules/
+raw/
+data/
+book-of-truth/
+package-lock.json

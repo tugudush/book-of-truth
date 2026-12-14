@@ -34,7 +34,10 @@ function decodeEntities(s) {
     .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)));
 }
 
-const clean = (s) => decodeEntities(s.replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
+const clean = (s) =>
+  decodeEntities(s.replace(/<[^>]+>/g, ''))
+    .replace(/\s+/g, ' ')
+    .trim();
 
 function parseListing(html) {
   const h1 = html.match(/<h1>([\s\S]*?)<\/h1>/);
@@ -46,7 +49,9 @@ function parseListing(html) {
   let m;
   while ((m = pageRe.exec(html))) {
     const block = m[1];
-    const a = block.match(/<h3 class="nodeTitle"><a href="index\.php\?pages\/([^"]+)\/">([\s\S]*?)<\/a><\/h3>/);
+    const a = block.match(
+      /<h3 class="nodeTitle"><a href="index\.php\?pages\/([^"]+)\/">([\s\S]*?)<\/a><\/h3>/
+    );
     if (!a) continue;
     const d = block.match(/<blockquote class="nodeDescription[^"]*"[^>]*>([\s\S]*?)<\/blockquote>/);
     pages.push({
@@ -83,13 +88,17 @@ await writeFile(path.join(ROOT, 'raw', 'index.html'), indexHtml);
   const re = /<li class="node page level_1[^"]*">([\s\S]*?)<\/li>/g;
   let m;
   while ((m = re.exec(indexHtml))) {
-    const a = m[1].match(/<h3 class="nodeTitle"><a href="index\.php\?pages\/([^"]+)\/">([\s\S]*?)<\/a><\/h3>/);
+    const a = m[1].match(
+      /<h3 class="nodeTitle"><a href="index\.php\?pages\/([^"]+)\/">([\s\S]*?)<\/a><\/h3>/
+    );
     if (a) out.indexPages.push({ slug: a[1], title: clean(a[2]), url: `${BASE}?pages/${a[1]}/` });
   }
 }
 
 // 2. All categories referenced from the index
-const categoryIds = [...new Set([...indexHtml.matchAll(/index\.php\?categories\/([^"\/]+)\//g)].map((m) => m[1]))];
+const categoryIds = [
+  ...new Set([...indexHtml.matchAll(/index\.php\?categories\/([^"/]+)\//g)].map((m) => m[1])),
+];
 console.log(`Found ${categoryIds.length} categories, ${out.indexPages.length} top-level pages`);
 
 for (const id of categoryIds) {

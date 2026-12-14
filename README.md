@@ -2,22 +2,40 @@
 
 A complete offline snapshot of the **Book of Truth Mission** website at <https://www.botmission.org/index.php>.
 
-Captured 2026-12-14: 1510 pages (Introduction, Volumes I–V, Crusade Prayers, Litanies).
+Captured 2026-12-14: 1510 pages (Introduction, Volumes I–V, Crusade Prayers, Litanies) plus 61 downloadable resources.
+
+## Web app (Astro + Vite)
+
+```sh
+npm install
+npm run dev      # start local Astro dev server (http://localhost:4321)
+npm run build    # build static site to dist/
+npm run preview  # preview the built dist/ site
+npm run typecheck  # run Astro & TypeScript type-checks
+npm run check      # alias for typecheck
+npm run lint       # run ESLint
+npm run format     # format files with Prettier
+npm test           # run unit tests
+```
+
+Includes full-text client-side search (`/search`), all volumes/prayers/litanies, the Downloads & Resources section with converted text + original PDFs, and a Light / Dark / System colour-mode switch in the header.
 
 ## Where to read
 
-- **Browsable offline site:** open [`site/index.html`](site/index.html) in any browser (works from `file://`, includes full-text search, the Downloads section, and a Light / Dark / System colour-mode switch in the header).
+- **Web app:** run `npm run dev` (or build with `npm run build` and serve `dist/`).
 - **Markdown mirror:** [`book-of-truth/index.md`](book-of-truth/index.md) — one Markdown file per message, organised by volume and category, plus [`book-of-truth/resources/`](book-of-truth/resources/README.md) for the downloaded PDFs converted to Markdown.
 - **Structured data:** [`data/messages.json`](data/messages.json) and [`data/resources.json`](data/resources.json) — all pages/resources with titles, dates, categories, HTML and text.
 - **Original files:** [`raw/`](raw/) — raw source HTML for every page and category listing, plus the original PDFs in `raw/resources/files/`.
 
 ## Layout
 
+- `src/` — Astro pages, layouts, components, styles, and TypeScript archive/markdown helpers.
+- `scripts/sync-assets.mjs` — syncs PDFs and extracted resource images into `public/resources/` before `dev`/`build`.
 - `scripts/crawl-listings.mjs` — downloads the index and category listings, builds `data/catalog.json`.
 - `scripts/crawl-pages.mjs` — downloads every page to `raw/pages/<slug>.html` (resumable).
 - `scripts/crawl-resources.mjs` — downloads the Downloads/Resources section (`raw/resources/`, `data/resources.json`; resumable).
-- `scripts/build.mjs` — parses raw pages and generates `book-of-truth/`, `site/`, and `data/messages.json`; then runs the resources build if `data/resources.json` exists.
-- `scripts/build-resources.mjs` — converts the resource PDFs (already converted with the PDF-to-Markdown skill) into `book-of-truth/resources/`, `site/resources/`, and updates search.
+- `scripts/build.mjs` — parses raw pages and generates `book-of-truth/` and `data/messages.json`; then runs the resources build if `data/resources.json` exists.
+- `scripts/build-resources.mjs` — converts the resource PDFs into `book-of-truth/resources/`.
 
 ## Notes
 

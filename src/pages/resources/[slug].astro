@@ -1,0 +1,59 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getResources } from '../../lib/archive.ts';
+import { withBase } from '../../lib/paths.ts';
+import type { EnrichedResource } from '../../lib/types.ts';
+
+export function getStaticPaths() {
+  const base = import.meta.env.BASE_URL;
+  return getResources(base).map((resource) => ({
+    params: { slug: resource.slug },
+    props: { resource },
+  }));
+}
+
+interface Props {
+  resource: EnrichedResource;
+}
+
+const { resource } = Astro.props;
+const base = import.meta.env.BASE_URL;
+const metaParts = [
+  resource.category || null,
+  resource.author ? `by ${resource.author}` : null,
+  resource.date || null,
+  resource.version ? `v${resource.version}` : null,
+].filter((part): part is string => Boolean(part));
+---
+
+<BaseLayout title={resource.title} activeNav="resources">
+  <div class="crumbs">
+    <a href={withBase('', base)}>Contents</a>
+    {' › '}
+    <a href={withBase('resources', base)}>Downloads &amp; Resources</a>
+    {resource.category ? ` › ${resource.category}` : ''}
+  </div>
+
+  <h1>{resource.title}</h1>
+
+  <p class="meta">
+    {metaParts.length > 0 ? `${metaParts.join(' · ')} · ` : ''}
+    <a href={resource.url}>Original page</a>
+    {resource.pdfHref && (
+      <>
+        {' · '}
+        <a href={resource.pdfHref}>Download PDF ({resource.file?.name || ''})</a>
+      </>
+    )}
+  </p>
+
+  {resource.description && <p class="lede">{resource.description}</p>}
+
+  <article class="resource-article">
+    {resource.hasMarkdown ? (
+      <Fragment set:html={resource.bodyHtml} />
+    ) : (
+      <p class="status">No converted text available for this resource.</p>
+    )}
+  </article>
+</BaseLayout>

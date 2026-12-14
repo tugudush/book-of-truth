@@ -44,7 +44,7 @@ Offline copy of <https://www.botmission.org/index.php> (Book of Truth Mission), 
 - [Book of Truth Litanies](litanies/README.md) — 6 entries
 - [Other Book of Truth Prayers](other-prayers/README.md) — 0 entries
 
-For a browsable version open `site/index.html` in a browser.
+For the browsable web app, run `npm run dev` or `npm run build && npm run preview`.
 
 <!-- resources:start -->
 ## Downloads & Resources
