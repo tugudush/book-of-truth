@@ -575,25 +575,25 @@ function htmlPage({ title, body, prefix = '', navSearch = true }) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escHtml(title)} — Book of Truth (local copy)</title>
+<title>${escHtml(title)} — Book of Truth</title>
 <link rel="stylesheet" href="${prefix}style.css">
 ${THEME_HEAD_SCRIPT}
 </head>
 <body>
 <div class="wrap">
 <header class="site">
-  <a href="${prefix}index.html">Book of Truth — Local Copy</a>
+  <a href="${prefix}index.html">Book of Truth</a>
   <nav>
     <a href="${prefix}index.html">Contents</a>
+    <a href="${prefix}pages/${introSlug}.html">Introduction</a>
     ${navSearch ? `<a href="${prefix}search.html">Search</a>` : ''}
     <a href="${prefix}resources.html">Resources</a>
-    <a href="${prefix}pages/${introSlug}.html">Introduction</a>
     ${THEME_SWITCH_HTML}
   </nav>
 </header>
 ${body}
 <footer class="site">
-  Local offline copy of <a href="${SITE_SOURCE}">botmission.org</a>, captured ${catalog.fetchedAt.slice(0, 10)}.
+  Archive of <a href="${SITE_SOURCE}">botmission.org</a>, captured ${catalog.fetchedAt.slice(0, 10)}.
   All content belongs to the original publisher. Unofficial personal archive; no endorsement implied.
 </footer>
 </div>
@@ -622,7 +622,7 @@ ${body}
   }
   const body = `
 <h1>Book of Truth</h1>
-<p class="lede">A complete offline copy of the Book of Truth Mission website (botmission.org): ${totalPages} pages, captured ${catalog.fetchedAt.slice(0, 10)}.</p>
+<p class="lede">A complete archive of the Book of Truth Mission website (botmission.org): ${totalPages} pages, captured ${catalog.fetchedAt.slice(0, 10)}.</p>
 <p><a href="search.html">Search all pages →</a></p>
 <div class="cards">
 ${cards.join('\n')}
