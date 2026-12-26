@@ -31,6 +31,7 @@ const indexUrl = withBase('search-index.json', base);
     date: string;
     section: string;
     text: string;
+    download?: string;
   }
 
   const input = document.getElementById('q') as HTMLInputElement | null;
@@ -110,8 +111,9 @@ const indexUrl = withBase('search-index.json', base);
 
         const div = document.createElement('div');
         div.className = 'result';
+        const downloadAttr = entry.download ? ` download="${esc(entry.download)}"` : '';
         div.innerHTML =
-          `<h3><a href="${esc(entry.href)}">${highlight(entry.title, terms)}</a></h3>` +
+          `<h3><a href="${esc(entry.href)}"${downloadAttr}>${highlight(entry.title, terms)}</a></h3>` +
           `<p class="meta">${esc(entry.section)}${entry.date ? ` · ${esc(entry.date)}` : ''}</p>` +
           `<p>${pos >= 0 ? highlight(snippet, terms) : esc(snippet)}</p>`;
         frag.appendChild(div);

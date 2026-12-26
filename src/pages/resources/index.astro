@@ -21,8 +21,9 @@ const totalCount = resourcesArchive?.count ?? 0;
   </div>
   <h1>Downloads &amp; Resources</h1>
   <p class="lede">
-    {totalCount} resources from the site's Downloads section, captured {captured}. PDFs are
-    converted to readable pages below; the original PDFs are also saved locally.
+    {totalCount} resources from the site's Downloads section, captured {captured}. Seal of the
+    Living God PDFs download directly; other PDFs are converted to readable pages below, with the
+    original PDFs saved locally.
   </p>
 
   {categories.map(([category, list]) => (
@@ -32,7 +33,13 @@ const totalCount = resourcesArchive?.count ?? 0;
         {list.map((r) => (
           <li>
             <span class="num">{r.id}</span>
-            <a href={withBase(`resources/${r.slug}`, base)}>{r.title}</a>
+            {r.directDownload && r.pdfHref ? (
+              <a href={r.pdfHref} download={r.file?.name || true}>
+                {r.title}
+              </a>
+            ) : (
+              <a href={withBase(`resources/${r.slug}`, base)}>{r.title}</a>
+            )}
             {r.fileInfo && <span class="date">{r.fileInfo}</span>}
           </li>
         ))}

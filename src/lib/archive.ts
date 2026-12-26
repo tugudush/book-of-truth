@@ -20,6 +20,13 @@ const ROOT = process.cwd();
 const MESSAGES_PATH = path.join(ROOT, 'data', 'messages.json');
 const RESOURCES_PATH = path.join(ROOT, 'data', 'resources.json');
 const RESOURCE_MD_DIR = path.join(ROOT, 'book-of-truth', 'resources');
+const SEAL_OF_LIVING_GOD_RE = /seal of (?:the )?living god/i;
+
+export function isDirectDownloadResource(
+  resource: Pick<EnrichedResource, 'title' | 'pdfHref'>
+): boolean {
+  return Boolean(resource.pdfHref && SEAL_OF_LIVING_GOD_RE.test(resource.title));
+}
 
 let cachedMessages: MessagesArchive | null = null;
 let cachedResourcesArchive: ResourcesArchive | null = null;
@@ -99,6 +106,7 @@ export function getResources(base = '/'): EnrichedResource[] {
     const pdfHref = resource.file
       ? withBase(`resources/files/${path.basename(resource.file.path)}`, base)
       : null;
+    const directDownload = isDirectDownloadResource({ title: resource.title, pdfHref });
 
     return {
       ...resource,
@@ -107,6 +115,7 @@ export function getResources(base = '/'): EnrichedResource[] {
       bodyHtml,
       bodyText,
       pdfHref,
+      directDownload,
     };
   });
 
@@ -139,11 +148,12 @@ export function getSearchEntries(base = '/'): SearchEntry[] {
   const resources = getResources(base).map((r): SearchEntry => ({
     kind: 'resource',
     slug: r.slug,
-    href: withBase(`resources/${r.slug}`, base),
+    href: r.directDownload && r.pdfHref ? r.pdfHref : withBase(`resources/${r.slug}`, base),
     title: r.title,
     date: r.date || '',
     section: `Downloads · ${r.category || 'Other'}`,
     text: r.bodyText || r.description || '',
+    ...(r.directDownload && r.pdfHref && r.file?.name ? { download: r.file.name } : {}),
   }));
 
   return [...pages, ...resources];

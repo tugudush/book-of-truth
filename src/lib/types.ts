@@ -81,6 +81,7 @@ export interface EnrichedResource extends ResourceItem {
   bodyHtml: string;
   bodyText: string;
   pdfHref: string | null;
+  directDownload: boolean;
 }
 
 export interface PageNeighbour {
@@ -96,4 +97,5 @@ export interface SearchEntry {
   date: string;
   section: string;
   text: string;
+  download?: string;
 }

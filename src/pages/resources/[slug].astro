@@ -7,10 +7,12 @@ import type { EnrichedResource } from '../../lib/types.ts';
 
 export function getStaticPaths() {
   const base = import.meta.env.BASE_URL;
-  return getResources(base).map((resource) => ({
-    params: { slug: resource.slug },
-    props: { resource },
-  }));
+  return getResources(base)
+    .filter((resource) => !resource.directDownload)
+    .map((resource) => ({
+      params: { slug: resource.slug },
+      props: { resource },
+    }));
 }
 
 interface Props {

@@ -92,3 +92,33 @@ test('archive data loads all 1510 pages and 61 resources with continuous prev/ne
   const searchEntries = getSearchEntries('/');
   assert.equal(searchEntries.length, 1571);
 });
+
+test('Seal of the Living God resources download PDFs directly instead of using parsed pages', () => {
+  const resources = getResources('/');
+  const direct = resources.filter((r) => r.directDownload);
+  const parsed = resources.filter((r) => !r.directDownload);
+
+  assert.equal(direct.length, 43);
+  assert.equal(parsed.length, 18);
+
+  const searchBySlug = new Map(
+    getSearchEntries('/')
+      .filter((entry) => entry.kind === 'resource')
+      .map((entry) => [entry.slug, entry])
+  );
+
+  for (const r of direct) {
+    assert.match(r.title, /seal of (?:the )?living god/i);
+    assert.ok(r.pdfHref, `Missing PDF href for ${r.slug}`);
+    const entry = searchBySlug.get(r.slug);
+    assert.equal(entry?.href, r.pdfHref);
+    assert.equal(entry?.download, r.file?.name);
+  }
+
+  for (const r of parsed) {
+    assert.doesNotMatch(r.title, /seal of (?:the )?living god/i);
+    const entry = searchBySlug.get(r.slug);
+    assert.equal(entry?.href, `/resources/${r.slug}`);
+    assert.equal(entry?.download, undefined);
+  }
+});
