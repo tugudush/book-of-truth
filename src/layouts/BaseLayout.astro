@@ -6,7 +6,7 @@ import { withBase } from '../lib/paths.ts';
 
 interface Props {
   title: string;
-  activeNav?: 'contents' | 'intro' | 'search' | 'resources';
+  activeNav?: 'contents' | 'intro' | 'search' | 'bookmarks' | 'resources';
 }
 
 const { title, activeNav } = Astro.props;
@@ -54,6 +54,12 @@ const introSlug = archive.intro.slug;
             Search
           </a>
           <a
+            href={withBase('bookmarks', base)}
+            aria-current={activeNav === 'bookmarks' ? 'page' : undefined}
+          >
+            Bookmarks<span class="nav-count" data-bookmark-count hidden></span>
+          </a>
+          <a
             href={withBase('resources', base)}
             aria-current={activeNav === 'resources' ? 'page' : undefined}
           >
@@ -72,5 +78,36 @@ const introSlug = archive.intro.slug;
         belongs to the original publisher. Unofficial personal archive; no endorsement implied.
       </footer>
     </div>
+
+    <script>
+      import {
+        BOOKMARKS_CHANGED_EVENT,
+        BOOKMARKS_STORAGE_KEY,
+        loadBookmarks,
+      } from '../lib/bookmarks.ts';
+
+      function getStorage(): Storage | null {
+        try {
+          return window.localStorage;
+        } catch {
+          return null;
+        }
+      }
+
+      function syncBookmarkCount(): void {
+        const count = loadBookmarks(getStorage()).length;
+        document.querySelectorAll<HTMLElement>('[data-bookmark-count]').forEach((el) => {
+          el.textContent = count > 0 ? ` (${count})` : '';
+          el.hidden = count === 0;
+        });
+      }
+
+      syncBookmarkCount();
+      window.addEventListener(BOOKMARKS_CHANGED_EVENT, syncBookmarkCount);
+      window.addEventListener('pageshow', syncBookmarkCount);
+      window.addEventListener('storage', (event) => {
+        if (event.key === BOOKMARKS_STORAGE_KEY || event.key === null) syncBookmarkCount();
+      });
+    </script>
   </body>
 </html>

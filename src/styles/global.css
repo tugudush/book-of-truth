@@ -339,6 +339,132 @@ mark {
   font-size: 0.85rem;
 }
 
+/* bookmarks */
+.nav-count {
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+.meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.1rem;
+}
+
+.meta-row .meta {
+  margin: 0;
+}
+
+.bookmark-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.32rem 0.72rem;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
+  font-family: system-ui, sans-serif;
+  font-size: 0.78rem;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.bookmark-btn:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.bookmark-btn.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.bookmark-btn.active .bookmark-icon {
+  fill: currentColor;
+}
+
+.bookmark-btn:focus-visible,
+.btn-subtle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.bookmarks-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin: 0.8rem 0 1rem;
+}
+
+.bookmarks-toolbar .status {
+  margin: 0;
+}
+
+.btn-subtle {
+  padding: 0.28rem 0.65rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--muted);
+  font-family: system-ui, sans-serif;
+  font-size: 0.78rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-subtle:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.btn-subtle.btn-danger {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.bookmark-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 0.8rem 1rem;
+  margin-bottom: 0.7rem;
+}
+
+.bookmark-body {
+  min-width: 0;
+}
+
+.bookmark-item h3 {
+  margin: 0 0 0.2rem;
+  font-size: 1.02rem;
+}
+
+.bookmark-item .meta {
+  margin: 0;
+}
+
+@media (max-width: 520px) {
+  .bookmark-item {
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+}
+
 /* resources */
 .resource-article p {
   margin: 0 0 1em;

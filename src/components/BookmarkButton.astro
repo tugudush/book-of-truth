@@ -1,0 +1,126 @@
+---
+import type { BookmarkKind } from '../lib/bookmarks.ts';
+
+interface Props {
+  kind: BookmarkKind;
+  slug: string;
+  title: string;
+  href: string;
+  section?: string;
+  date?: string;
+}
+
+const { kind, slug, title, href, section, date } = Astro.props;
+---
+
+<button
+  type="button"
+  class="bookmark-btn"
+  data-bookmark-toggle
+  data-kind={kind}
+  data-slug={slug}
+  data-title={title}
+  data-href={href}
+  data-section={section}
+  data-date={date}
+  aria-pressed="false"
+  aria-label="Bookmark this page"
+>
+  <svg
+    class="bookmark-icon"
+    viewBox="0 0 24 24"
+    width="15"
+    height="15"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+    focusable="false"
+  >
+    <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+  </svg>
+  <span data-bookmark-label>Bookmark</span>
+</button>
+
+<script>
+  import {
+    BOOKMARKS_CHANGED_EVENT,
+    BOOKMARKS_STORAGE_KEY,
+    isBookmarked,
+    loadBookmarks,
+    saveBookmarks,
+    toggleBookmark,
+    type BookmarkKind,
+  } from '../lib/bookmarks.ts';
+
+  function getStorage(): Storage | null {
+    try {
+      return window.localStorage;
+    } catch {
+      return null;
+    }
+  }
+
+  function readKind(btn: HTMLButtonElement): BookmarkKind | null {
+    const value = btn.dataset.kind;
+    return value === 'page' || value === 'resource' ? value : null;
+  }
+
+  function syncButtons(): void {
+    const entries = loadBookmarks(getStorage());
+    document.querySelectorAll<HTMLButtonElement>('[data-bookmark-toggle]').forEach((btn) => {
+      const kind = readKind(btn);
+      const slug = btn.dataset.slug;
+      if (!kind || !slug) return;
+      const active = isBookmarked(entries, kind, slug);
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btn.setAttribute('aria-label', active ? 'Remove bookmark' : 'Bookmark this page');
+      const label = btn.querySelector<HTMLElement>('[data-bookmark-label]');
+      if (label) label.textContent = active ? 'Bookmarked' : 'Bookmark';
+    });
+  }
+
+  syncButtons();
+
+  document.addEventListener('click', (event) => {
+    const btn =
+      event.target instanceof Element
+        ? event.target.closest<HTMLButtonElement>('[data-bookmark-toggle]')
+        : null;
+    if (!btn) return;
+
+    const kind = readKind(btn);
+    const slug = btn.dataset.slug;
+    const title = btn.dataset.title;
+    const href = btn.dataset.href;
+    if (!kind || !slug || !title || !href) return;
+
+    const storage = getStorage();
+    const current = loadBookmarks(storage);
+    const { entries } = toggleBookmark(current, {
+      kind,
+      slug,
+      title,
+      href,
+      ...(btn.dataset.section ? { section: btn.dataset.section } : {}),
+      ...(btn.dataset.date ? { date: btn.dataset.date } : {}),
+    });
+
+    if (saveBookmarks(storage, entries)) {
+      btn.removeAttribute('title');
+      window.dispatchEvent(new CustomEvent(BOOKMARKS_CHANGED_EVENT));
+      syncButtons();
+    } else {
+      btn.setAttribute('title', 'Could not save bookmark in browser storage.');
+    }
+  });
+
+  window.addEventListener(BOOKMARKS_CHANGED_EVENT, syncButtons);
+  window.addEventListener('pageshow', syncButtons);
+  window.addEventListener('storage', (event) => {
+    if (event.key === BOOKMARKS_STORAGE_KEY || event.key === null) syncButtons();
+  });
+</script>
