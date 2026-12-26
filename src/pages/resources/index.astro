@@ -1,0 +1,42 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import {
+  getMessagesArchive,
+  getResourceCategories,
+  getResourcesArchive,
+} from '../../lib/archive.ts';
+import { withBase } from '../../lib/paths.ts';
+
+const base = import.meta.env.BASE_URL;
+const archive = getMessagesArchive();
+const resourcesArchive = getResourcesArchive();
+const categories = getResourceCategories(base);
+const captured = archive.fetchedAt.slice(0, 10);
+const totalCount = resourcesArchive?.count ?? 0;
+---
+
+<BaseLayout title="Downloads & Resources" activeNav="resources">
+  <div class="crumbs">
+    <a href={withBase('', base)}>Contents</a> › Downloads &amp; Resources
+  </div>
+  <h1>Downloads &amp; Resources</h1>
+  <p class="lede">
+    {totalCount} resources from the site's Downloads section, captured {captured}. PDFs are
+    converted to readable pages below; the original PDFs are also saved locally.
+  </p>
+
+  {categories.map(([category, list]) => (
+    <>
+      <h2>{category}</h2>
+      <ul class="toc">
+        {list.map((r) => (
+          <li>
+            <span class="num">{r.id}</span>
+            <a href={withBase(`resources/${r.slug}`, base)}>{r.title}</a>
+            {r.fileInfo && <span class="date">{r.fileInfo}</span>}
+          </li>
+        ))}
+      </ul>
+    </>
+  ))}
+</BaseLayout>

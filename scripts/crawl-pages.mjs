@@ -11,16 +11,27 @@ const CONCURRENCY = 4;
 const DELAY_MS = 150;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const exists = (p) => access(p).then(() => true, () => false);
+const exists = (p) =>
+  access(p).then(
+    () => true,
+    () => false
+  );
 
 const catalog = JSON.parse(await readFile(path.join(ROOT, 'data', 'catalog.json'), 'utf8'));
 const slugs = [];
 const seen = new Set();
-const add = (s) => { if (!seen.has(s)) { seen.add(s); slugs.push(s); } };
+const add = (s) => {
+  if (!seen.has(s)) {
+    seen.add(s);
+    slugs.push(s);
+  }
+};
 for (const p of catalog.indexPages) add(p.slug);
 for (const s of Object.values(catalog.sections)) for (const p of s.pages) add(p.slug);
 
-let done = 0, skipped = 0, failed = [];
+let done = 0,
+  skipped = 0,
+  failed = [];
 const total = slugs.length;
 let next = 0;
 
@@ -30,7 +41,11 @@ async function worker() {
     if (i >= total) return;
     const slug = slugs[i];
     const file = path.join(PAGES_DIR, `${slug}.html`);
-    if (await exists(file)) { skipped++; done++; continue; }
+    if (await exists(file)) {
+      skipped++;
+      done++;
+      continue;
+    }
     let ok = false;
     for (let attempt = 1; attempt <= 3 && !ok; attempt++) {
       try {
@@ -46,7 +61,8 @@ async function worker() {
       }
     }
     done++;
-    if (done % 100 === 0 || done === total) console.log(`${done}/${total} (skipped ${skipped}, failed ${failed.length})`);
+    if (done % 100 === 0 || done === total)
+      console.log(`${done}/${total} (skipped ${skipped}, failed ${failed.length})`);
     await sleep(DELAY_MS);
   }
 }

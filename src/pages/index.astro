@@ -1,0 +1,51 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { getMessagesArchive, getResourcesArchive } from '../lib/archive.ts';
+import { withBase } from '../lib/paths.ts';
+
+const base = import.meta.env.BASE_URL;
+const archive = getMessagesArchive();
+const resources = getResourcesArchive();
+const captured = archive.fetchedAt.slice(0, 10);
+---
+
+<BaseLayout title="Home" activeNav="contents">
+  <h1>Book of Truth</h1>
+  <p class="lede">
+    A complete archive of the Book of Truth Mission website (botmission.org): {archive.counts.pages}{' '}
+    pages, captured {captured}.
+  </p>
+  <p>
+    <a href={withBase('search', base)}>Search all pages →</a>
+  </p>
+
+  <div class="cards">
+    <a class="card" href={withBase(`pages/${archive.intro.slug}`, base)}>
+      <h3>Book of Truth: Introduction</h3>
+      <p>Start here</p>
+    </a>
+
+    {archive.sections.map((section) => {
+      const count = section.groups.reduce((n, g) => n + g.pages.length, 0);
+      return (
+        <a class="card" href={withBase(section.slug, base)}>
+          <h3>{section.title}</h3>
+          <p>
+            {count} {count === 1 ? 'entry' : 'entries'}
+            {section.description ? ` · ${section.description}` : ''}
+          </p>
+        </a>
+      );
+    })}
+
+    {resources && (
+      <a class="card" href={withBase('resources', base)}>
+        <h3>Downloads &amp; Resources</h3>
+        <p>
+          {resources.count} PDFs converted to Markdown · Seal of the Living God, prayers, excerpts,
+          booklets
+        </p>
+      </a>
+    )}
+  </div>
+</BaseLayout>

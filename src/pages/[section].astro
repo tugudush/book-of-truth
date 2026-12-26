@@ -1,0 +1,47 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { getSections } from '../lib/archive.ts';
+import { withBase } from '../lib/paths.ts';
+import type { Section } from '../lib/types.ts';
+
+export function getStaticPaths() {
+  return getSections().map((section) => ({
+    params: { section: section.slug },
+    props: { section },
+  }));
+}
+
+interface Props {
+  section: Section;
+}
+
+const { section } = Astro.props;
+const base = import.meta.env.BASE_URL;
+---
+
+<BaseLayout title={section.title}>
+  <div class="crumbs">
+    <a href={withBase('', base)}>Contents</a>
+  </div>
+  <h1>{section.title}</h1>
+  {section.description && <p class="lede">{section.description}</p>}
+
+  {section.groups.map((group) => (
+    <>
+      <h2>{group.title}</h2>
+      {group.pages.length === 0 ? (
+        <p class="status">This category is empty on the source site.</p>
+      ) : (
+        <ul class="toc">
+          {group.pages.map((p) => (
+            <li>
+              <span class="num">{p.number ?? ''}</span>
+              <a href={withBase(`pages/${p.slug}`, base)}>{p.title}</a>
+              {p.date && <span class="date">{p.date}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  ))}
+</BaseLayout>

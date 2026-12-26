@@ -13,12 +13,19 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) local-archive-copy/1.0';
 const CONCURRENCY = 5;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const exists = (p) => access(p).then(() => true, () => false);
+const exists = (p) =>
+  access(p).then(
+    () => true,
+    () => false
+  );
 
 async function fetchRes(url, tries = 3) {
   for (let i = 0; i < tries; i++) {
     try {
-      const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(120000) });
+      const res = await fetch(url, {
+        headers: { 'User-Agent': UA },
+        signal: AbortSignal.timeout(120000),
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res;
     } catch (e) {
@@ -39,7 +46,10 @@ function decodeEntities(s) {
     .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
     .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)));
 }
-const clean = (s) => decodeEntities(s.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+const clean = (s) =>
+  decodeEntities(s.replace(/<[^>]+>/g, ' '))
+    .replace(/\s+/g, ' ')
+    .trim();
 
 function parseListPage(html) {
   const items = [];
@@ -74,7 +84,9 @@ function parseListPage(html) {
       url: `${BASE}?resources/${link[1]}/`,
     });
   }
-  const pages = [...html.matchAll(/index\.php\?resources\/&amp;page=(\d+)/g)].map((x) => Number(x[1]));
+  const pages = [...html.matchAll(/index\.php\?resources\/&amp;page=(\d+)/g)].map((x) =>
+    Number(x[1])
+  );
   return { items, maxPage: pages.length ? Math.max(...pages) : 1 };
 }
 
@@ -138,7 +150,9 @@ async function worker() {
       version: (h1 && h1[1].match(/<span class="muted">([\s\S]*?)<\/span>/)?.[1]) || it.version,
       description: tag ? clean(tag[1]) : it.description,
       fileInfo: sizeType ? clean(sizeType[1]) : null,
-      downloadUrl: dlMatch ? `https://www.botmission.org/${dlMatch[1].replace(/&amp;/g, '&')}` : null,
+      downloadUrl: dlMatch
+        ? `https://www.botmission.org/${dlMatch[1].replace(/&amp;/g, '&')}`
+        : null,
       file: null,
     };
 
@@ -169,7 +183,12 @@ async function worker() {
         fname = fname.replace(/[\\/:*?"<>|]/g, '_');
         const outName = `${String(resource.id).padStart(3, '0')} - ${fname}`;
         await writeFile(path.join(FILES_DIR, outName), buf);
-        resource.file = { name: fname, path: `raw/resources/files/${outName}`, bytes: buf.length, contentType: ct };
+        resource.file = {
+          name: fname,
+          path: `raw/resources/files/${outName}`,
+          bytes: buf.length,
+          contentType: ct,
+        };
         await sleep(200);
       }
     }
@@ -187,11 +206,18 @@ results.sort((a, b) => a.id - b.id);
 await writeFile(
   path.join(ROOT, 'data', 'resources.json'),
   JSON.stringify(
-    { source: `${BASE}?resources/`, fetchedAt: new Date().toISOString(), count: results.length, resources: results },
+    {
+      source: `${BASE}?resources/`,
+      fetchedAt: new Date().toISOString(),
+      count: results.length,
+      resources: results,
+    },
     null,
     2
   )
 );
 const missing = results.filter((r) => !r.file);
-console.log(`Wrote data/resources.json (${results.length} resources, ${missing.length} missing files)`);
+console.log(
+  `Wrote data/resources.json (${results.length} resources, ${missing.length} missing files)`
+);
 if (missing.length) console.log('Missing:', missing.map((r) => r.slug).join(', '));
