@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import BookmarkButton from '../../components/BookmarkButton.astro';
 import { getOrderedPages } from '../../lib/archive.ts';
 import { localiseBodyHtml, withBase } from '../../lib/paths.ts';
 import type { MessagePage, PageNeighbour } from '../../lib/types.ts';
@@ -22,6 +23,10 @@ const base = import.meta.env.BASE_URL;
 const isIntro = page.kind === 'intro';
 const heading = page.number ? `${page.number} ${page.title}` : page.title;
 const articleHtml = localiseBodyHtml(page.bodyHtml, base);
+const bookmarkSection = isIntro
+  ? 'Introduction'
+  : [page.sectionTitle, !page.groupDirect ? page.groupTitle : null].filter(Boolean).join(' › ') ||
+    undefined;
 ---
 
 <BaseLayout title={page.title} activeNav={isIntro ? 'intro' : undefined}>
@@ -38,10 +43,20 @@ const articleHtml = localiseBodyHtml(page.bodyHtml, base);
 
   <h1>{heading}</h1>
 
-  <p class="meta">
-    {page.date ? `${page.date} · ` : ''}
-    <a href={page.url}>Original page</a>
-  </p>
+  <div class="meta-row">
+    <p class="meta">
+      {page.date ? `${page.date} · ` : ''}
+      <a href={page.url}>Original page</a>
+    </p>
+    <BookmarkButton
+      kind="page"
+      slug={page.slug}
+      title={heading}
+      href={withBase(`pages/${page.slug}`, base)}
+      section={bookmarkSection}
+      date={page.date ?? undefined}
+    />
+  </div>
 
   <article set:html={articleHtml} />
 

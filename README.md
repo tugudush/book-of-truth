@@ -18,7 +18,7 @@ npm run format     # format files with Prettier
 npm test           # run unit tests
 ```
 
-Includes full-text client-side search (`/search`), all volumes/prayers/litanies, the Downloads & Resources section with converted text + original PDFs, and a Light / Dark / System colour-mode switch in the header.
+Includes full-text client-side search (`/search`), local browser bookmarks (`/bookmarks`) stored in `localStorage`, all volumes/prayers/litanies, the Downloads & Resources section with converted text + original PDFs, and a Light / Dark / System colour-mode switch in the header.
 
 ## Where to read
 

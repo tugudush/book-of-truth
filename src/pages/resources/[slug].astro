@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import BookmarkButton from '../../components/BookmarkButton.astro';
 import { getResources } from '../../lib/archive.ts';
 import { withBase } from '../../lib/paths.ts';
 import type { EnrichedResource } from '../../lib/types.ts';
@@ -24,6 +25,9 @@ const metaParts = [
   resource.date || null,
   resource.version ? `v${resource.version}` : null,
 ].filter((part): part is string => Boolean(part));
+const bookmarkSection = resource.category
+  ? `Downloads & Resources › ${resource.category}`
+  : 'Downloads & Resources';
 ---
 
 <BaseLayout title={resource.title} activeNav="resources">
@@ -36,16 +40,26 @@ const metaParts = [
 
   <h1>{resource.title}</h1>
 
-  <p class="meta">
-    {metaParts.length > 0 ? `${metaParts.join(' · ')} · ` : ''}
-    <a href={resource.url}>Original page</a>
-    {resource.pdfHref && (
-      <>
-        {' · '}
-        <a href={resource.pdfHref}>Download PDF ({resource.file?.name || ''})</a>
-      </>
-    )}
-  </p>
+  <div class="meta-row">
+    <p class="meta">
+      {metaParts.length > 0 ? `${metaParts.join(' · ')} · ` : ''}
+      <a href={resource.url}>Original page</a>
+      {resource.pdfHref && (
+        <>
+          {' · '}
+          <a href={resource.pdfHref}>Download PDF ({resource.file?.name || ''})</a>
+        </>
+      )}
+    </p>
+    <BookmarkButton
+      kind="resource"
+      slug={resource.slug}
+      title={resource.title}
+      href={withBase(`resources/${resource.slug}`, base)}
+      section={bookmarkSection}
+      date={resource.date ?? undefined}
+    />
+  </div>
 
   {resource.description && <p class="lede">{resource.description}</p>}
 
