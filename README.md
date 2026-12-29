@@ -25,17 +25,13 @@ Includes full-text client-side search (`/search`), local browser bookmarks (`/bo
 - **Web app:** run `npm run dev` (or build with `npm run build` and serve `dist/`).
 - **Markdown mirror:** [`book-of-truth/index.md`](book-of-truth/index.md) — one Markdown file per message, organised by volume and category, plus [`book-of-truth/resources/`](book-of-truth/resources/README.md) for the downloaded PDFs converted to Markdown.
 - **Structured data:** [`data/messages.json`](data/messages.json) and [`data/resources.json`](data/resources.json) — all pages/resources with titles, dates, categories, HTML and text.
-- **Original files:** [`raw/`](raw/) — raw source HTML for every page and category listing, plus the original PDFs in `raw/resources/files/`.
+- **Original PDFs:** [`assets/resources/files/`](assets/resources/files/) — the 61 downloadable PDFs from the source site's Downloads section.
 
 ## Layout
 
 - `src/` — Astro pages, layouts, components, styles, and TypeScript archive/markdown helpers.
-- `scripts/sync-assets.mjs` — syncs PDFs and extracted resource images into `public/resources/` before `dev`/`build`.
-- `scripts/crawl-listings.mjs` — downloads the index and category listings, builds `data/catalog.json`.
-- `scripts/crawl-pages.mjs` — downloads every page to `raw/pages/<slug>.html` (resumable).
-- `scripts/crawl-resources.mjs` — downloads the Downloads/Resources section (`raw/resources/`, `data/resources.json`; resumable).
-- `scripts/build.mjs` — parses raw pages and generates `book-of-truth/` and `data/messages.json`; then runs the resources build if `data/resources.json` exists.
-- `scripts/build-resources.mjs` — converts the resource PDFs into `book-of-truth/resources/`.
+- `scripts/sync-assets.mjs` — syncs PDFs from `assets/resources/files/` and extracted resource images into `public/resources/` before `dev`/`build`.
+- `assets/resources/files/` — the original downloadable PDFs (tracked; the crawl tooling is no longer part of this repo, so `data/` and `book-of-truth/` are frozen snapshots).
 
 ## Notes
 

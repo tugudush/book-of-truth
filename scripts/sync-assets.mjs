@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const SRC_PDF_DIR = path.join(ROOT, 'raw', 'resources', 'files');
+const SRC_PDF_DIR = path.join(ROOT, 'assets', 'resources', 'files');
 const SRC_IMG_DIR = path.join(ROOT, 'book-of-truth', 'resources', 'img');
 const DST_PDF_DIR = path.join(ROOT, 'public', 'resources', 'files');
 const DST_IMG_DIR = path.join(ROOT, 'public', 'resources', 'img');

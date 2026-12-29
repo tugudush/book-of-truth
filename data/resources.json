@@ -17,7 +17,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/latin-seal-of-the-living-god.3/download&version=3",
       "file": {
         "name": "Latin.pdf",
-        "path": "raw/resources/files/003 - Latin.pdf",
+        "path": "assets/resources/files/003 - Latin.pdf",
         "bytes": 1733538,
         "contentType": "application/octet-stream"
       }
@@ -36,7 +36,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/english-seal-of-the-living-god.4/download&version=4",
       "file": {
         "name": "English.pdf",
-        "path": "raw/resources/files/004 - English.pdf",
+        "path": "assets/resources/files/004 - English.pdf",
         "bytes": 1306644,
         "contentType": "application/octet-stream"
       }
@@ -55,7 +55,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/earthquakes.5/download&version=5",
       "file": {
         "name": "Earthquakes.pdf",
-        "path": "raw/resources/files/005 - Earthquakes.pdf",
+        "path": "assets/resources/files/005 - Earthquakes.pdf",
         "bytes": 238391,
         "contentType": "application/octet-stream"
       }
@@ -74,7 +74,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/albanian-seal-of-the-living-god.6/download&version=6",
       "file": {
         "name": "Albanian.pdf",
-        "path": "raw/resources/files/006 - Albanian.pdf",
+        "path": "assets/resources/files/006 - Albanian.pdf",
         "bytes": 1875551,
         "contentType": "application/octet-stream"
       }
@@ -93,7 +93,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/armenian-seal-of-the-living-god.7/download&version=7",
       "file": {
         "name": "Armenian.pdf",
-        "path": "raw/resources/files/007 - Armenian.pdf",
+        "path": "assets/resources/files/007 - Armenian.pdf",
         "bytes": 1970496,
         "contentType": "application/octet-stream"
       }
@@ -112,7 +112,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/chichewa-seal-of-the-living-god.8/download&version=8",
       "file": {
         "name": "Chichewa.pdf",
-        "path": "raw/resources/files/008 - Chichewa.pdf",
+        "path": "assets/resources/files/008 - Chichewa.pdf",
         "bytes": 1691756,
         "contentType": "application/octet-stream"
       }
@@ -131,7 +131,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/croatian-seal-of-the-living-god.9/download&version=9",
       "file": {
         "name": "Croatian.pdf",
-        "path": "raw/resources/files/009 - Croatian.pdf",
+        "path": "assets/resources/files/009 - Croatian.pdf",
         "bytes": 1643231,
         "contentType": "application/octet-stream"
       }
@@ -150,7 +150,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/czech-seal-of-the-living-god.10/download&version=10",
       "file": {
         "name": "Czech.pdf",
-        "path": "raw/resources/files/010 - Czech.pdf",
+        "path": "assets/resources/files/010 - Czech.pdf",
         "bytes": 1627014,
         "contentType": "application/octet-stream"
       }
@@ -169,7 +169,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/danish-seal-of-the-living-god.11/download&version=11",
       "file": {
         "name": "Danish.pdf",
-        "path": "raw/resources/files/011 - Danish.pdf",
+        "path": "assets/resources/files/011 - Danish.pdf",
         "bytes": 1643449,
         "contentType": "application/octet-stream"
       }
@@ -188,7 +188,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/dutch-seal-of-the-living-god.12/download&version=12",
       "file": {
         "name": "Dutch.pdf",
-        "path": "raw/resources/files/012 - Dutch.pdf",
+        "path": "assets/resources/files/012 - Dutch.pdf",
         "bytes": 1896654,
         "contentType": "application/octet-stream"
       }
@@ -207,7 +207,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/finnish-seal-of-the-living-god.13/download&version=13",
       "file": {
         "name": "Finnish.pdf",
-        "path": "raw/resources/files/013 - Finnish.pdf",
+        "path": "assets/resources/files/013 - Finnish.pdf",
         "bytes": 1448402,
         "contentType": "application/octet-stream"
       }
@@ -226,7 +226,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/french-seal-of-the-living-god.14/download&version=14",
       "file": {
         "name": "French.pdf",
-        "path": "raw/resources/files/014 - French.pdf",
+        "path": "assets/resources/files/014 - French.pdf",
         "bytes": 1860015,
         "contentType": "application/octet-stream"
       }
@@ -245,7 +245,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/german-seal-of-the-living-god.15/download&version=15",
       "file": {
         "name": "German.pdf",
-        "path": "raw/resources/files/015 - German.pdf",
+        "path": "assets/resources/files/015 - German.pdf",
         "bytes": 1897481,
         "contentType": "application/octet-stream"
       }
@@ -264,7 +264,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/greek-seal-of-the-living-god.16/download&version=16",
       "file": {
         "name": "Greek.pdf",
-        "path": "raw/resources/files/016 - Greek.pdf",
+        "path": "assets/resources/files/016 - Greek.pdf",
         "bytes": 1622380,
         "contentType": "application/octet-stream"
       }
@@ -283,7 +283,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/hebrew-seal-of-the-living-god.17/download&version=17",
       "file": {
         "name": "Hebrew.pdf",
-        "path": "raw/resources/files/017 - Hebrew.pdf",
+        "path": "assets/resources/files/017 - Hebrew.pdf",
         "bytes": 682744,
         "contentType": "application/octet-stream"
       }
@@ -302,7 +302,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/hindi-seal-of-the-living-god.18/download&version=18",
       "file": {
         "name": "Hindi.pdf",
-        "path": "raw/resources/files/018 - Hindi.pdf",
+        "path": "assets/resources/files/018 - Hindi.pdf",
         "bytes": 1030079,
         "contentType": "application/octet-stream"
       }
@@ -321,7 +321,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/italian-seal-of-the-living-god.19/download&version=19",
       "file": {
         "name": "Italian.pdf",
-        "path": "raw/resources/files/019 - Italian.pdf",
+        "path": "assets/resources/files/019 - Italian.pdf",
         "bytes": 1882083,
         "contentType": "application/octet-stream"
       }
@@ -340,7 +340,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/kikuyu-seal-of-the-living-god.20/download&version=20",
       "file": {
         "name": "Kikuyu.pdf",
-        "path": "raw/resources/files/020 - Kikuyu.pdf",
+        "path": "assets/resources/files/020 - Kikuyu.pdf",
         "bytes": 1788880,
         "contentType": "application/octet-stream"
       }
@@ -359,7 +359,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/latvian-seal-of-the-living-god.21/download&version=21",
       "file": {
         "name": "Latvian.pdf",
-        "path": "raw/resources/files/021 - Latvian.pdf",
+        "path": "assets/resources/files/021 - Latvian.pdf",
         "bytes": 1610901,
         "contentType": "application/octet-stream"
       }
@@ -378,7 +378,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/lithuanian-seal-of-the-living-god.22/download&version=22",
       "file": {
         "name": "Lithuanian.pdf",
-        "path": "raw/resources/files/022 - Lithuanian.pdf",
+        "path": "assets/resources/files/022 - Lithuanian.pdf",
         "bytes": 1622343,
         "contentType": "application/octet-stream"
       }
@@ -397,7 +397,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/maltese-seal-of-the-living-god.23/download&version=23",
       "file": {
         "name": "Maltese.pdf",
-        "path": "raw/resources/files/023 - Maltese.pdf",
+        "path": "assets/resources/files/023 - Maltese.pdf",
         "bytes": 1648810,
         "contentType": "application/octet-stream"
       }
@@ -416,7 +416,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/nigerian-seal-of-the-living-god.24/download&version=24",
       "file": {
         "name": "Nigerian.pdf",
-        "path": "raw/resources/files/024 - Nigerian.pdf",
+        "path": "assets/resources/files/024 - Nigerian.pdf",
         "bytes": 1643303,
         "contentType": "application/octet-stream"
       }
@@ -435,7 +435,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/polish-seal-of-the-living-god.25/download&version=25",
       "file": {
         "name": "Polish.pdf",
-        "path": "raw/resources/files/025 - Polish.pdf",
+        "path": "assets/resources/files/025 - Polish.pdf",
         "bytes": 1761336,
         "contentType": "application/octet-stream"
       }
@@ -454,7 +454,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/filipino-seal-of-the-living-god.26/download&version=26",
       "file": {
         "name": "Philippines.pdf",
-        "path": "raw/resources/files/026 - Philippines.pdf",
+        "path": "assets/resources/files/026 - Philippines.pdf",
         "bytes": 1900524,
         "contentType": "application/octet-stream"
       }
@@ -473,7 +473,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/portuguese-seal-of-the-living-god.27/download&version=27",
       "file": {
         "name": "Portugues.pdf",
-        "path": "raw/resources/files/027 - Portugues.pdf",
+        "path": "assets/resources/files/027 - Portugues.pdf",
         "bytes": 1608962,
         "contentType": "application/octet-stream"
       }
@@ -492,7 +492,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/russian-seal-of-the-living-god.28/download&version=28",
       "file": {
         "name": "Russian.pdf",
-        "path": "raw/resources/files/028 - Russian.pdf",
+        "path": "assets/resources/files/028 - Russian.pdf",
         "bytes": 1971110,
         "contentType": "application/octet-stream"
       }
@@ -511,7 +511,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/slovenian-seal-of-the-living-god.29/download&version=29",
       "file": {
         "name": "Slovenian.pdf",
-        "path": "raw/resources/files/029 - Slovenian.pdf",
+        "path": "assets/resources/files/029 - Slovenian.pdf",
         "bytes": 1598440,
         "contentType": "application/octet-stream"
       }
@@ -530,7 +530,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/spanish-seal-of-the-living-god.30/download&version=30",
       "file": {
         "name": "Spanish.pdf",
-        "path": "raw/resources/files/030 - Spanish.pdf",
+        "path": "assets/resources/files/030 - Spanish.pdf",
         "bytes": 1625620,
         "contentType": "application/octet-stream"
       }
@@ -549,7 +549,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/swahili-seal-of-the-living-god.31/download&version=31",
       "file": {
         "name": "Swahili.pdf",
-        "path": "raw/resources/files/031 - Swahili.pdf",
+        "path": "assets/resources/files/031 - Swahili.pdf",
         "bytes": 1649050,
         "contentType": "application/octet-stream"
       }
@@ -568,7 +568,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/swedish-seal-of-the-living-god.32/download&version=32",
       "file": {
         "name": "Swedish.pdf",
-        "path": "raw/resources/files/032 - Swedish.pdf",
+        "path": "assets/resources/files/032 - Swedish.pdf",
         "bytes": 1841036,
         "contentType": "application/octet-stream"
       }
@@ -587,7 +587,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/tigrinya-seal-of-the-living-god.33/download&version=33",
       "file": {
         "name": "Tigrinya.pdf",
-        "path": "raw/resources/files/033 - Tigrinya.pdf",
+        "path": "assets/resources/files/033 - Tigrinya.pdf",
         "bytes": 1783191,
         "contentType": "application/octet-stream"
       }
@@ -606,7 +606,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/traditional-chinese-seal-of-the-living-god.34/download&version=34",
       "file": {
         "name": "Traditional_Chinese.pdf",
-        "path": "raw/resources/files/034 - Traditional_Chinese.pdf",
+        "path": "assets/resources/files/034 - Traditional_Chinese.pdf",
         "bytes": 669497,
         "contentType": "application/octet-stream"
       }
@@ -625,7 +625,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/tumbuka-seal-of-the-living-god.35/download&version=35",
       "file": {
         "name": "Tumbuka.pdf",
-        "path": "raw/resources/files/035 - Tumbuka.pdf",
+        "path": "assets/resources/files/035 - Tumbuka.pdf",
         "bytes": 1710898,
         "contentType": "application/octet-stream"
       }
@@ -644,7 +644,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/ukrainian-seal-of-the-living-god.36/download&version=36",
       "file": {
         "name": "Ukrainian.pdf",
-        "path": "raw/resources/files/036 - Ukrainian.pdf",
+        "path": "assets/resources/files/036 - Ukrainian.pdf",
         "bytes": 1744796,
         "contentType": "application/octet-stream"
       }
@@ -663,7 +663,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/vietnamese-seal-of-the-living-god.37/download&version=37",
       "file": {
         "name": "Vietnamese.pdf",
-        "path": "raw/resources/files/037 - Vietnamese.pdf",
+        "path": "assets/resources/files/037 - Vietnamese.pdf",
         "bytes": 1277693,
         "contentType": "application/octet-stream"
       }
@@ -682,7 +682,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/amharic-seal-of-the-living-god.38/download&version=38",
       "file": {
         "name": "Amharic.pdf",
-        "path": "raw/resources/files/038 - Amharic.pdf",
+        "path": "assets/resources/files/038 - Amharic.pdf",
         "bytes": 2228539,
         "contentType": "application/octet-stream"
       }
@@ -701,7 +701,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/hungarian-seal-of-the-living-god.39/download&version=39",
       "file": {
         "name": "Hungarian.pdf",
-        "path": "raw/resources/files/039 - Hungarian.pdf",
+        "path": "assets/resources/files/039 - Hungarian.pdf",
         "bytes": 2149556,
         "contentType": "application/octet-stream"
       }
@@ -720,7 +720,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/indonesian-seal-of-the-living-god.40/download&version=40",
       "file": {
         "name": "Indonesian.pdf",
-        "path": "raw/resources/files/040 - Indonesian.pdf",
+        "path": "assets/resources/files/040 - Indonesian.pdf",
         "bytes": 3223024,
         "contentType": "application/octet-stream"
       }
@@ -739,7 +739,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/japanese-seal-of-the-living-god.41/download&version=41",
       "file": {
         "name": "Japanese.pdf",
-        "path": "raw/resources/files/041 - Japanese.pdf",
+        "path": "assets/resources/files/041 - Japanese.pdf",
         "bytes": 2896155,
         "contentType": "application/octet-stream"
       }
@@ -758,7 +758,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/korean-seal-of-the-living-god.42/download&version=42",
       "file": {
         "name": "Korean.pdf",
-        "path": "raw/resources/files/042 - Korean.pdf",
+        "path": "assets/resources/files/042 - Korean.pdf",
         "bytes": 2129337,
         "contentType": "application/octet-stream"
       }
@@ -777,7 +777,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/romanian-seal-of-the-living-god.43/download&version=43",
       "file": {
         "name": "Romanian.pdf",
-        "path": "raw/resources/files/043 - Romanian.pdf",
+        "path": "assets/resources/files/043 - Romanian.pdf",
         "bytes": 2128550,
         "contentType": "application/octet-stream"
       }
@@ -796,7 +796,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/slovak-seal-of-the-living-god.44/download&version=44",
       "file": {
         "name": "Slovak.pdf",
-        "path": "raw/resources/files/044 - Slovak.pdf",
+        "path": "assets/resources/files/044 - Slovak.pdf",
         "bytes": 2122085,
         "contentType": "application/octet-stream"
       }
@@ -815,7 +815,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/terrorism.45/download&version=45",
       "file": {
         "name": "Terrorism.pdf",
-        "path": "raw/resources/files/045 - Terrorism.pdf",
+        "path": "assets/resources/files/045 - Terrorism.pdf",
         "bytes": 203597,
         "contentType": null
       }
@@ -834,7 +834,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/lasalette.46/download&version=46",
       "file": {
         "name": "LaSalette.pdf",
-        "path": "raw/resources/files/046 - LaSalette.pdf",
+        "path": "assets/resources/files/046 - LaSalette.pdf",
         "bytes": 220374,
         "contentType": null
       }
@@ -853,7 +853,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/warning-summary.47/download&version=47",
       "file": {
         "name": "Warning -Summary.pdf",
-        "path": "raw/resources/files/047 - Warning -Summary.pdf",
+        "path": "assets/resources/files/047 - Warning -Summary.pdf",
         "bytes": 165720,
         "contentType": null
       }
@@ -872,7 +872,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/prepare-physically-aftermath-of-the-warning.53/download&version=53",
       "file": {
         "name": "Prepare -Aftermath of The Warning.pdf",
-        "path": "raw/resources/files/053 - Prepare -Aftermath of The Warning.pdf",
+        "path": "assets/resources/files/053 - Prepare -Aftermath of The Warning.pdf",
         "bytes": 280866,
         "contentType": null
       }
@@ -891,7 +891,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/prepare-physically-bullion.54/download&version=54",
       "file": {
         "name": "Prepare -Bullion.pdf",
-        "path": "raw/resources/files/054 - Prepare -Bullion.pdf",
+        "path": "assets/resources/files/054 - Prepare -Bullion.pdf",
         "bytes": 288827,
         "contentType": null
       }
@@ -910,7 +910,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/prepare-physically-sacramentals.55/download&version=55",
       "file": {
         "name": "Prepare -Sacramentals.pdf",
-        "path": "raw/resources/files/055 - Prepare -Sacramentals.pdf",
+        "path": "assets/resources/files/055 - Prepare -Sacramentals.pdf",
         "bytes": 368491,
         "contentType": null
       }
@@ -929,7 +929,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/fatima.56/download&version=56",
       "file": {
         "name": "Fatima.pdf",
-        "path": "raw/resources/files/056 - Fatima.pdf",
+        "path": "assets/resources/files/056 - Fatima.pdf",
         "bytes": 327505,
         "contentType": null
       }
@@ -948,7 +948,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/crusade-prayer-guidelines.57/download&version=57",
       "file": {
         "name": "Crusade Prayer Guidelines.pdf",
-        "path": "raw/resources/files/057 - Crusade Prayer Guidelines.pdf",
+        "path": "assets/resources/files/057 - Crusade Prayer Guidelines.pdf",
         "bytes": 332717,
         "contentType": null
       }
@@ -967,7 +967,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/10-commandments.58/download&version=58",
       "file": {
         "name": "10 Commandments.pdf",
-        "path": "raw/resources/files/058 - 10 Commandments.pdf",
+        "path": "assets/resources/files/058 - 10 Commandments.pdf",
         "bytes": 369517,
         "contentType": null
       }
@@ -986,7 +986,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/peter-the-roman.59/download&version=59",
       "file": {
         "name": "Peter the Roman.pdf",
-        "path": "raw/resources/files/059 - Peter the Roman.pdf",
+        "path": "assets/resources/files/059 - Peter the Roman.pdf",
         "bytes": 234733,
         "contentType": null
       }
@@ -1005,7 +1005,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/false-prophet.60/download&version=60",
       "file": {
         "name": "False Prophet.pdf",
-        "path": "raw/resources/files/060 - False Prophet.pdf",
+        "path": "assets/resources/files/060 - False Prophet.pdf",
         "bytes": 337884,
         "contentType": null
       }
@@ -1024,7 +1024,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/pope-benedict-xvi.61/download&version=61",
       "file": {
         "name": "Pope Benedict XIV.pdf",
-        "path": "raw/resources/files/061 - Pope Benedict XIV.pdf",
+        "path": "assets/resources/files/061 - Pope Benedict XIV.pdf",
         "bytes": 320528,
         "contentType": null
       }
@@ -1043,7 +1043,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/garabandal.62/download&version=62",
       "file": {
         "name": "Garabandal.pdf",
-        "path": "raw/resources/files/062 - Garabandal.pdf",
+        "path": "assets/resources/files/062 - Garabandal.pdf",
         "bytes": 225025,
         "contentType": null
       }
@@ -1062,7 +1062,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/weather-patterns.63/download&version=63",
       "file": {
         "name": "Weather Patterns.pdf",
-        "path": "raw/resources/files/063 - Weather Patterns.pdf",
+        "path": "assets/resources/files/063 - Weather Patterns.pdf",
         "bytes": 289228,
         "contentType": null
       }
@@ -1081,7 +1081,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/holy-rosary.64/download&version=64",
       "file": {
         "name": "Holy Rosary.pdf",
-        "path": "raw/resources/files/064 - Holy Rosary.pdf",
+        "path": "assets/resources/files/064 - Holy Rosary.pdf",
         "bytes": 293972,
         "contentType": null
       }
@@ -1100,7 +1100,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/divine-mercy-chaplet.65/download&version=65",
       "file": {
         "name": "Divine Mercy Chaplet.pdf",
-        "path": "raw/resources/files/065 - Divine Mercy Chaplet.pdf",
+        "path": "assets/resources/files/065 - Divine Mercy Chaplet.pdf",
         "bytes": 246718,
         "contentType": null
       }
@@ -1119,7 +1119,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/english-seal-of-living-god-business-card-size-front.66/download&version=66",
       "file": {
         "name": "Seal of Living God -Business Card -Front.pdf",
-        "path": "raw/resources/files/066 - Seal of Living God -Business Card -Front.pdf",
+        "path": "assets/resources/files/066 - Seal of Living God -Business Card -Front.pdf",
         "bytes": 450710,
         "contentType": null
       }
@@ -1138,7 +1138,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/english-seal-of-living-god-business-card-size-back.67/download&version=67",
       "file": {
         "name": "Seal of Living God -Business Card -Back.pdf",
-        "path": "raw/resources/files/067 - Seal of Living God -Business Card -Back.pdf",
+        "path": "assets/resources/files/067 - Seal of Living God -Business Card -Back.pdf",
         "bytes": 319963,
         "contentType": null
       }
@@ -1157,7 +1157,7 @@
       "downloadUrl": "https://www.botmission.org/index.php?resources/daily-crusade-prayers.68/download&version=68",
       "file": {
         "name": "Crusade_Prayers_7_Days.pdf",
-        "path": "raw/resources/files/068 - Crusade_Prayers_7_Days.pdf",
+        "path": "assets/resources/files/068 - Crusade_Prayers_7_Days.pdf",
         "bytes": 1171850,
         "contentType": null
       }
