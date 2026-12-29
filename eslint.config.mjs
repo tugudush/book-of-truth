@@ -12,7 +12,6 @@ export default [
       '.github/**',
       'public/**',
       'node_modules/**',
-      'raw/**',
       'data/**',
       'book-of-truth/**',
     ],
