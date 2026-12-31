@@ -15,9 +15,7 @@ test('finishing a message with auto-next continues on the next page without an e
   await page.locator('.listen-main').click();
 
   await expect(page).toHaveURL(new RegExp(`${PAGE_B}$`), { timeout: 15_000 });
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    '3 Mankind Faces Final Cleansing'
-  );
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Mankind Faces Final Cleansing');
   await expect(page.locator('.listen-main')).toHaveAttribute('data-state', 'playing');
   await expect(page.locator('.listen-alert')).toBeHidden();
   await expect(page.locator('.listen-continue')).toBeHidden();

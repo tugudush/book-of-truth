@@ -34,11 +34,7 @@ export function MessagePage() {
   const [attempt, setAttempt] = useState(0);
   const articleRef = useRef<HTMLElement>(null);
 
-  const heading = page
-    ? page.number
-      ? `${page.number} ${page.title}`
-      : page.title
-    : (meta?.title ?? 'Page not found');
+  const heading = page ? page.title : (meta?.title ?? 'Page not found');
   useDocumentTitle(heading);
 
   useEffect(() => {
@@ -147,6 +143,7 @@ export function MessagePage() {
 
       <div className="meta-row">
         <p className="meta">
+          {page.number ? `Message ${page.number} · ` : ''}
           {page.date ? `${page.date} · ` : ''}
           <a href={page.url}>Original page</a>
         </p>
