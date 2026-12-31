@@ -20,9 +20,19 @@ export const MOSS_PROXY_BASE = '/api/moss';
 export const MOSS_API_KEYS_URL = 'https://platform.moss.cn/en/app/api-keys';
 export const MOSS_USAGE_URL = 'https://platform.moss.cn/en/app/usage';
 
-export const MOSS_MAX_CONCURRENT = 2;
-export const MOSS_REQUEST_TIMEOUT_MS = 30_000;
+// Packed segments are large, and MOSS serves the account at a roughly fixed
+// character rate, so prefetching several at once only makes every request
+// slower (and risks the proxy's upstream timeout). Prefetch one at a time,
+// starting once the current segment is audible.
+export const MOSS_MAX_CONCURRENT = 1;
+// Longer than the proxy's 60 s upstream timeout so a slow synthesis returns
+// its error instead of being aborted and retried on the client.
+export const MOSS_REQUEST_TIMEOUT_MS = 65_000;
 export const MOSS_RETRY_DELAY_MS = 600;
+// Continuation watchdog for MOSS: must outlast the client's worst case (a
+// request plus one retry) so it only fires when synthesis never settles.
+export const MOSS_AUTO_START_TIMEOUT_MS =
+  MOSS_REQUEST_TIMEOUT_MS * 2 + MOSS_RETRY_DELAY_MS + 10_000;
 
 export const MOSS_CACHE_DB_NAME = 'book-of-truth-tts';
 export const MOSS_CACHE_STORE = 'audio';

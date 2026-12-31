@@ -328,6 +328,9 @@ export class SpeechEngine {
         if (generation !== this.generation) return;
         this.setBuffering(false);
         this.onStarted?.();
+        // Prefetch starts once the current audio is playing, not while it is
+        // still being synthesized: the adapter shares one upstream budget, so
+        // an earlier request would only slow the current one down.
         if (!this.prefetchedAll) {
           this.prefetchedAll = true;
           this.prefetchUpcoming();

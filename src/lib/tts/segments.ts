@@ -172,23 +172,103 @@ export function splitIntoUtterances(
 
 export interface SpeechBlockLike {
   text: string;
+  lead?: string;
+}
+
+/**
+ * Splits a block into utterances. A block's `lead` (the page title) is kept in
+ * the same first utterance as the opening text of the block, cutting the body
+ * at a word boundary when needed, so the title never plays as its own audio.
+ */
+function splitBlockText(block: SpeechBlockLike, maxChars: number): string[] {
+  const lead = normalizeSpeechText(block.lead ?? '');
+  const text = normalizeSpeechText(block.text);
+  if (!lead) return splitIntoUtterances(text, maxChars);
+  if (!text) return splitIntoUtterances(lead, maxChars);
+  const limit = Math.max(1, Math.floor(maxChars));
+  const budget = limit - lead.length - 1;
+  // The title alone fills the limit: fall back to normal splitting.
+  if (budget < 1) return splitIntoUtterances(`${lead} ${text}`, maxChars);
+  if (text.length <= budget) return [`${lead} ${text}`];
+  let cut = text.lastIndexOf(' ', budget);
+  if (cut <= 0) {
+    const next = text.indexOf(' ');
+    cut = next === -1 ? text.length : next;
+  }
+  const head = text.slice(0, cut).trimEnd();
+  const tail = text.slice(cut).trimStart();
+  const chunks = [`${lead} ${head}`];
+  if (tail) chunks.push(...splitIntoUtterances(tail, maxChars));
+  return chunks;
+}
+
+export interface BlockSegmentOptions {
+  /**
+   * Merge consecutive blocks into one utterance while the joined text stays
+   * within `maxChars`. Used for network engines, where every utterance is a
+   * round trip; without it each block starts its own utterances.
+   */
+  packBlocks?: boolean;
+  /** Block index that must begin a new segment (for example "read from paragraph N"). */
+  startBlockIndex?: number;
+}
+
+interface OpenSegment {
+  text: string;
+  blockIndex: number;
+  blockEndIndex: number;
 }
 
 export function buildBlockSegments(
   blocks: readonly SpeechBlockLike[],
-  maxChars: number = MAX_UTTERANCE_CHARS
+  maxChars: number = MAX_UTTERANCE_CHARS,
+  options: BlockSegmentOptions = {}
 ): SpeechSegment[] {
+  const { packBlocks = false, startBlockIndex } = options;
+  const limit = Math.max(1, Math.floor(maxChars));
   const segments: SpeechSegment[] = [];
+  let open: OpenSegment | null = null;
+
+  const flush = (): void => {
+    if (!open) return;
+    segments.push({
+      kind: 'block',
+      blockIndex: open.blockIndex,
+      blockEndIndex: open.blockEndIndex,
+      text: open.text,
+      isStart: true,
+    });
+    open = null;
+  };
+
   blocks.forEach((block, blockIndex) => {
-    const chunks = splitIntoUtterances(block.text, maxChars);
-    chunks.forEach((text, index) => {
+    const lead = normalizeSpeechText(block.lead ?? '');
+    const text = normalizeSpeechText(block.text);
+    const whole = lead && text ? `${lead} ${text}` : lead || text;
+    if (!whole) return;
+    if (blockIndex === startBlockIndex) flush();
+    if (whole.length <= limit) {
+      if (packBlocks && open && open.text.length + 1 + whole.length <= limit) {
+        open.text = `${open.text} ${whole}`;
+        open.blockEndIndex = blockIndex;
+      } else {
+        flush();
+        open = { text: whole, blockIndex, blockEndIndex: blockIndex };
+      }
+      return;
+    }
+    // A block longer than the limit is split on its own and never merged.
+    flush();
+    splitBlockText(block, limit).forEach((chunk, index) => {
       segments.push({
         kind: 'block',
         blockIndex,
-        text,
+        blockEndIndex: blockIndex,
+        text: chunk,
         isStart: index === 0,
       });
     });
   });
+  flush();
   return segments;
 }

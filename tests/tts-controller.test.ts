@@ -199,6 +199,51 @@ test('continuation autoplay falls back to Continue reading when speech is blocke
   controller.dispose();
 });
 
+test('MOSS play packs consecutive blocks and a paragraph start begins its own segment', async () => {
+  const local = createMemoryStorage({
+    [TTS_ENGINE_KEY]: 'moss',
+    [TTS_MOSS_KEY]: 'test-key',
+    [TTS_MOSS_VOICE_KEY]: 'voice-1',
+  });
+  const { controller } = makeController({
+    local,
+    options: {
+      autoStartTimeoutMs: undefined,
+      client: {
+        setApiKey() {},
+        async fetchConfig() {
+          return { serverKey: false };
+        },
+        async listVoices() {
+          return { voices: [], hasMore: false, nextCursor: null };
+        },
+        async synthesize() {
+          throw new Error('unused');
+        },
+      },
+    },
+  });
+  await controller.play();
+  const engine = FakeEngine.instances.at(-1);
+  assert.equal(engine.loaded.length, 1);
+  assert.equal(engine.loaded[0].blockIndex, 0);
+  assert.equal(engine.loaded[0].blockEndIndex, 1);
+  assert.equal(engine.loaded[0].text, 'First block. Second block.');
+  assert.equal(controller.getState().activeBlockIndex, 0);
+
+  await controller.play(1);
+  assert.deepEqual(
+    engine.loaded.map((segment) => [segment.blockIndex, segment.blockEndIndex]),
+    [
+      [0, 0],
+      [1, 1],
+    ]
+  );
+  assert.equal(engine.played.at(-1), 1);
+  assert.equal(controller.getState().activeBlockIndex, 1);
+  controller.dispose();
+});
+
 test('MOSS continuation waits for network synthesis before flagging a blocked autoplay', async () => {
   const local = createMemoryStorage({
     [TTS_ENGINE_KEY]: 'moss',

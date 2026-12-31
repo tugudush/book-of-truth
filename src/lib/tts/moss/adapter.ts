@@ -110,6 +110,7 @@ export function createMossSpeechAdapter(options: MossAdapterOptions): MossSpeech
   const prefetchSeen = new Set<string>();
   const keyCache = new Map<string, Promise<string>>();
   let prefetchChecks = 0;
+  let prefetchActive = 0;
   let requestSeq = 0;
   let prefetchSeq = 0;
   let currentAudio: MossAudioLike | null = null;
@@ -184,7 +185,9 @@ export function createMossSpeechAdapter(options: MossAdapterOptions): MossSpeech
 
   function pumpPrefetch(): void {
     if (disposed) return;
-    while (prefetchChecks + inFlight.size < maxConcurrent && prefetchQueue.length > 0) {
+    // Only prefetch requests count here, so an on-demand `speak()` can run on
+    // top of them without being blocked by the prefetch limit.
+    while (prefetchChecks + prefetchActive < maxConcurrent && prefetchQueue.length > 0) {
       const item = prefetchQueue.shift();
       if (!item) return;
       if (inFlight.has(item.key)) continue;
@@ -197,14 +200,17 @@ export function createMossSpeechAdapter(options: MossAdapterOptions): MossSpeech
           pumpPrefetch();
           return;
         }
-        if (inFlight.size >= maxConcurrent) {
-          prefetchQueue.unshift(item);
-          return;
-        }
-        void startSynthesis(item.key, item.voiceId, item.text).promise.catch(() => {
-          // Prefetch failures are retried when the segment actually speaks.
-          if (generation === prefetchSeq) prefetchSeen.delete(item.key);
-        });
+        prefetchActive += 1;
+        void startSynthesis(item.key, item.voiceId, item.text)
+          .promise.catch(() => {
+            // Prefetch failures are retried when the segment actually speaks.
+            if (generation === prefetchSeq) prefetchSeen.delete(item.key);
+          })
+          .finally(() => {
+            if (generation !== prefetchSeq) return;
+            prefetchActive -= 1;
+            pumpPrefetch();
+          });
       });
     }
   }
@@ -216,6 +222,7 @@ export function createMossSpeechAdapter(options: MossAdapterOptions): MossSpeech
     prefetchQueue.length = 0;
     prefetchSeen.clear();
     prefetchChecks = 0;
+    prefetchActive = 0;
   }
 
   function playBlob(blob: Blob, utterance: SpeechSynthesisUtteranceLike, requestId: number): void {

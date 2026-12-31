@@ -28,8 +28,9 @@ place. Working branch: `feature/read-aloud`.
   Resume → Stop updates the label and controls, the CSS Custom Highlight applies while playing and clears on stop, and
   the per-block button for paragraph 3 starts at "Paragraph 3 of 14". The resource page `holy-rosary.64` reports 156
   paragraphs with 156 per-block buttons.
-- **Title excluded from read-aloud**: `MessagePage` and `ResourcePage` register only the `<article>` as the speech
-  root, so the message/page `<h1>` title is not spoken and gets no per-block button.
+- **Title merged into the first block**: `MessagePage` and `ResourcePage` pass the page title with the speech page, and
+  `withLeadingTitle` attaches it as a `lead` on the first block. The title is spoken together with the opening text in
+  the same utterance (no separate block, audio clip, or per-block button).
 - **Bug found and fixed during verification**: the browser adapter passed a plain voice descriptor to
   `SpeechSynthesisUtterance.voice`, which the DOM rejects; `browser.ts` now resolves the real `SpeechSynthesisVoice`
   from `speechSynthesis.getVoices()` by `voiceURI`.
@@ -183,10 +184,10 @@ What does **not** transfer:
 | Endpoint      | `POST https://api.moss.cn/v1/audio/speech`, `Authorization: Bearer <key>`                                                                                                                                                                                                     | Proxy forwards this path unchanged                                                                                   |
 | Models        | `moss-tts-2.0-pro-preview` (default, most natural), `moss-tts-2.0-flash-preview` (faster); older 1.5/1.0 IDs exist                                                                                                                                                            | Allow-list the model IDs; default Pro, Flash selectable                                                              |
 | Billing       | CNY 0.20 per 10,000 input characters (4 credits / 10K), same for Pro and Flash                                                                                                                                                                                                | Show the cost in the UI; cache audio so replays are free. Whole archive ≈ CNY 75; average page ≈ CNY 0.05            |
-| Rate limits   | 70 requests/minute, 30,000 requests/day, concurrency 4 (shared across model endpoints)                                                                                                                                                                                        | Adapter concurrency 2, background prefetch of the remaining message, no automatic retry on 429                       |
+| Rate limits   | 70 requests/minute, 30,000 requests/day, concurrency 4 (shared across model endpoints)                                                                                                                                                                                        | Packed segments (one request per ~600 chars), one prefetch in flight at a time, no automatic retry on 429            |
 | Request body  | Required `model`, `input`, `voice_id`; optional `language` (full English name), `response_format` (`mp3` recommended), `delivery_method` (`audio` = binary body, `url` = JSON), `stream`, `stream_format` (`audio`/`sse`), `expected_duration_sec`                            | v1: non-streaming `response_format: "mp3"`, `delivery_method: "audio"`, `language: "English"`                        |
 | Input control | `[pause 0.8s]` inserts a 0.1–10 s pause; IPA / Pinyin pronunciation control                                                                                                                                                                                                   | Available later; not injected in v1                                                                                  |
-| Limits        | 32,768-token context, up to 7,500 output tokens                                                                                                                                                                                                                               | Cap MOSS chunks at ~1,200 characters so requests stay far from the ceiling and pause/resume stays responsive         |
+| Limits        | 32,768-token context, up to 7,500 output tokens                                                                                                                                                                                                                               | Cap MOSS chunks at ~600 characters: far from the output ceiling and still inside the proxy's 60 s upstream timeout   |
 | Voices        | `GET /v1/audio/voices/public` with `language`, `accent`, `gender`, `age_range`, `scene_tags`, `style_tags`, `tone`, `keyword`, `limit` (≤ 100 — 150 fails upstream with 502), `after` cursor, `has_more`; ~1,000 English voices measured on 2026-12-30                        | Filterable browser: always `language=en-US`, default `scene_tags=narration_knowledge`, 100 per page with "Load more" |
 | Errors        | JSON `{ error: { message, type, param, code } }`; 401 `authentication_error`, 403 `permission_error`, 402 `billing_error` / `insufficient_credits`, 404 `voice_not_found`, 429 `rate_limit_error` / `rate_limit_exceeded` / `concurrency_limit_exceeded`, 5xx, 400 validation | Map to user-facing messages and stop playback cleanly (§7.13)                                                        |
 | **CORS**      | `OPTIONS` from `localhost` / `127.0.0.1` succeeds; every other origin (including the reference's production domain) gets `403` with no CORS headers                                                                                                                           | **A deployed browser cannot call `api.moss.cn` directly. A same-origin proxy is mandatory.**                         |
@@ -323,7 +324,9 @@ adapter plus plain utterance descriptors and reports `onStatusChange`, `onSegmen
 - The walker works against a minimal `NodeLike` interface (`nodeType`, `nodeName`, `childNodes?`, `data?`) so unit tests
   can feed a small hand-built tree, in the same spirit as `StorageLike` in
   [`bookmarks.ts`](../../src/lib/bookmarks.ts).
-- Only the content element is passed as the root, so the page `<h1>` title is never spoken.
+- Only the content element is passed as the root, so the page `<h1>` gets no block or per-block button. The page title
+  is passed separately and attached by `withLeadingTitle` as the first block's `lead`, so it is spoken as part of that
+  block's opening utterance rather than as its own audio.
 - Nothing is read from `bodyText`; the DOM is the single source of truth for what is displayed and therefore for what is
   spoken.
 
@@ -343,15 +346,27 @@ adapter plus plain utterance descriptors and reports `onStatusChange`, `onSegmen
 - Port `splitIntoUtterances(text, maxChars)` from the reference: split after `.` `?` `!` `;` `:` when followed by
   whitespace and not an abbreviation; greedily pack sentences up to `maxChars`; fall back to comma groups, then to
   words; never split a word.
-- `buildBlockSegments(blocks, maxChars)` returns `SpeechSegment[]` with
-  `{ kind: 'block', blockIndex, text, isStart }`, where `isStart` marks the first utterance of a block (used by
-  previous/next block).
-- Limits: **160 characters** for the browser engine (Chrome's ~15 s cutoff), **1,200 characters** for MOSS (fewer
-  round trips, well under the output-token ceiling, pause/resume stays responsive).
-- Tested invariant: joining a block's segment texts with single spaces reproduces the normalised block text.
+- `buildBlockSegments(blocks, maxChars, { packBlocks, startBlockIndex })` returns `SpeechSegment[]` with
+  `{ kind: 'block', blockIndex, blockEndIndex, text, isStart }`, where `isStart` marks the first utterance of a block
+  (used by previous/next block).
+- **Block packing (MOSS only, `packBlocks: true`):** consecutive blocks are merged into one utterance while the joined
+  text stays within `maxChars`, so a message is a handful of MOSS requests instead of one per paragraph. A segment
+  then covers `blockIndex … blockEndIndex`; the highlight and scroll span every packed block while the counter shows
+  the first one. A block longer than the limit is split on its own and never merged with its neighbours.
+- **`startBlockIndex`:** starting from a block ("Read from paragraph N", per-block button) forces a segment boundary
+  at that block, so playback always begins exactly at the requested paragraph.
+- Limits: **160 characters** for the browser engine (Chrome's ~15 s cutoff), **600 characters** for MOSS (fewer
+  round trips, well under the output-token ceiling, and one request stays inside the proxy's 60 s upstream timeout even
+  when MOSS is slow). The browser engine does not pack blocks: its utterances are not network requests, so per-paragraph
+  utterances keep paragraph-level highlighting.
+- A block's optional `lead` (the page title) is spoken in the same first utterance as the block's opening words, cutting
+  the body at a word boundary to stay within `maxChars`; only a title that alone fills the limit falls back to normal
+  splitting.
+- Tested invariant: joining a block's segment texts with single spaces reproduces the normalised block text (prefixed by
+  the lead when present).
 - Expected shape: an average 2,478-character page yields roughly 20–40 blocks and 30–60 browser utterances; the longest
   page (9,134 characters) stays well within a few hundred utterances. Measured examples: `first-message-from-the-virgin-mary`
-  yields 14 blocks (the title is not read); the `holy-rosary.64` resource page yields 156 blocks.
+  yields 14 blocks (the title is read with the first block); the `holy-rosary.64` resource page yields 156 blocks.
 
 ### 7.4 Engine (`engine.ts`)
 
@@ -390,7 +405,7 @@ Behaviour to preserve exactly (each one is a regression risk if simplified):
 - `setRate` / `setVoice` restart the current segment when playing;
 - `nextBlock()` / `previousBlock()` jump to the next/previous segment with `isStart === true` and a different
   `blockIndex` (previous from mid-block restarts the current block first);
-- `prefetch` is called once playback of the current segment starts, with every remaining descriptor of the message;
+- `prefetch` is called once the first segment's audio starts playing (not while it is still being synthesized), with every remaining descriptor of the message;
 - `interrupted` / `canceled` errors end quietly; anything else stops playback and reports a mapped `SpeechError`;
 - `dispose()` cancels, clears timers, and ignores later calls.
 
@@ -409,8 +424,9 @@ Behaviour to preserve exactly (each one is a regression risk if simplified):
 
 - **Client.** `synthesize({ text, voiceId, model, language, signal })` POSTs
   `{ model, input, voice_id, language: "English", response_format: "mp3", delivery_method: "audio" }` to `${base}/speech`,
-  requires an `audio/*` response, rejects empty blobs and HTML responses (`moss-unavailable`), applies a 30 s timeout,
-  retries **once** after 600 ms for network/5xx failures only, and maps HTTP status + MOSS error codes to
+  requires an `audio/*` response, rejects empty blobs and HTML responses (`moss-unavailable`), applies a 65 s timeout
+  (just over the proxy's 60 s upstream timeout, so a slow synthesis reports its error instead of being aborted and
+  retried), retries **once** after 600 ms for network/5xx failures only, and maps HTTP status + MOSS error codes to
   `SpeechErrorCode`. `listVoices(query, signal)` GETs `${base}/voices` with the documented filters and cursor;
   `fetchConfig()` GETs `${base}/config`.
 - **Cache.** Memory LRU (40 entries) in front of IndexedDB (`book-of-truth-tts`, store `audio`; 200 MB or 500 entries, LRU
@@ -421,9 +437,10 @@ Behaviour to preserve exactly (each one is a regression risk if simplified):
 - **Adapter.** One fresh `HTMLAudioElement` per segment (so a late `error`/`ended` from a replaced source can never reach
   the next segment's handlers), object URL revoked on stop/change, `playbackRate = clamped rate`,
   `preservesPitch = true`, `buffersAudio: true` so the UI can show a buffering state, background synthesis of every
-  remaining segment of the message (queued incrementally with in-flight dedupe, cache hits skipped, max two concurrent
-  requests), abort of everything on cancel, request-id guards on every callback, and `NotAllowedError` from `play()`
-  mapped to `not-allowed`.
+  remaining segment of the message (queued incrementally with in-flight dedupe, cache hits skipped, **one** prefetch in
+  flight at a time — packed segments are large and MOSS serves the account at a roughly fixed character rate, so
+  parallel prefetches only slow the current request down and risk the proxy's 60 s upstream timeout), abort of
+  everything on cancel, request-id guards on every callback, and `NotAllowedError` from `play()` mapped to `not-allowed`.
 - **Voices.** Parse `id`/`voice_id`, `name`, `language`, `accent`, `gender`, `age_range`, `tone`, `description`, `tags`,
   `voice_tags`; always filter `language=en-US`; default scene filter `narration_knowledge`; page size 100 with
   "Load more" via `after=<next_cursor>`; a pasted exact voice ID bypasses the other filters; "Automatic (recommended)"
@@ -434,7 +451,7 @@ Behaviour to preserve exactly (each one is a regression risk if simplified):
 
 - `speech.ts` (POST): client key from `Authorization: Bearer …`, else `process.env.MOSS_API_KEY`, else
   `401 { error: { code: 'moss_key_missing' } }`; strict field whitelist (`model` from the allow-list, `input` ≤ 8,000
-  characters — our chunks are ≤ 1,200 — `voice_id` non-empty, optional `language`, `response_format`, `delivery_method`,
+  characters — our chunks are ≤ 600 — `voice_id` non-empty, optional `language`, `response_format`, `delivery_method`,
   `stream`, `stream_format`, `expected_duration_sec`); forwards to `https://api.moss.cn/v1/audio/speech` with a 60 s
   timeout and returns upstream status, `Content-Type`, and body; `Cache-Control: no-store`; never logs key or text.
 - `voices.ts` (GET): forwards only the documented query parameters (clamping `limit` to 1–100) to
@@ -616,8 +633,9 @@ No silent fallback: the reader opted into a network service and should learn why
     this page and is under 60 s old (the key is deleted immediately, so it can never re-arm), builds the queue and calls
     `play(0, { auto: true })` without a gesture; a hard page load (for example a browser without the router) follows the
     same path through the constructor;
-  - if the browser refuses (`onError`) or no `onstart` arrives within 2.5 s (30 s for MOSS, whose first segment is
-    synthesized over the network; `autoStartTimeoutMs`, cleared once `onStarted` fires), playback stops cleanly and the
+  - if the browser refuses (`onError`) or no `onstart` arrives within 2.5 s (for MOSS, whose first segment is
+    synthesized over the network, the watchdog outlasts the client's worst case — one request plus a retry; see
+    `MOSS_AUTO_START_TIMEOUT_MS`; `autoStartTimeoutMs`, cleared once `onStarted` fires), playback stops cleanly and the
     bar shows a prominent **Continue reading** button, whose click calls `continueReading()` (`play(0)`) with the
     required user gesture;
   - `continueBlocked` is cleared by a manual play, stop or engine switch; when the setting is off, the existing pager
@@ -765,6 +783,6 @@ check that headings, list items, and table rows are read in order and images are
 6. **Pause model:** resume restarts the current utterance (no mid-sentence resume).
 7. **Voice/speed changes while playing:** restart the current utterance with the new settings.
 8. **Continuation default:** the "Continue to the next message" setting is **off** by default.
-9. **Chunk sizes:** 160 characters for the browser engine, 1,200 for MOSS; no `[pause]` tags are injected.
+9. **Chunk sizes:** 160 characters for the browser engine, 600 for MOSS (packed across paragraphs); no `[pause]` tags are injected.
 10. **No URL parameter controls playback** (browsers require a user gesture), so there is no shareable autoplay link.
 11. **No Playwright suite in v1**; the manual browser matrix in §9.2 is the acceptance gate for audible behaviour.

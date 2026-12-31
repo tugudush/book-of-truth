@@ -6,6 +6,8 @@ export interface SpeechSegment {
   kind: 'block';
   /** Index into the ordered block list produced by `extractBlocks`. */
   blockIndex: number;
+  /** Last block covered when consecutive blocks share one utterance. */
+  blockEndIndex?: number;
   /** Exact text sent to the synthesizer. */
   text: string;
   /** First segment of its block (used by previous/next block). */
@@ -50,4 +52,7 @@ export const MIN_SPEECH_RATE = 0.5;
 export const MAX_SPEECH_RATE = 2;
 export const DEFAULT_SPEECH_RATE = 1;
 export const MAX_UTTERANCE_CHARS = 160;
-export const MOSS_MAX_UTTERANCE_CHARS = 1200;
+// MOSS accepts far more text, but one request has to finish inside the proxy's
+// 60 s upstream timeout: ~600 characters stays well under it even when the
+// service is slow, and still packs a whole message into a handful of requests.
+export const MOSS_MAX_UTTERANCE_CHARS = 600;

@@ -24,6 +24,36 @@ export interface SpeechBlock {
   text: string;
   /** Text-node slices the block was built from, in document order. */
   ranges: SpeechTextRange[];
+  /**
+   * Text spoken immediately before `text` in the block's first utterance (the
+   * page title), so it never becomes a separate audio clip of its own.
+   */
+  lead?: string;
+}
+
+function punctuateTitle(title: string): string {
+  const trimmed = normalizeSpeechText(title);
+  if (!trimmed) return '';
+  const core = trimmed.replace(/["'”’)\]]+$/, '');
+  return /[.!?;:,]$/.test(core) ? trimmed : `${trimmed}.`;
+}
+
+/**
+ * Attaches the page title to the first block as a lead-in. The title is read
+ * with the opening text in the same utterance rather than as its own block or
+ * audio segment.
+ */
+export function withLeadingTitle(
+  blocks: readonly SpeechBlock[],
+  title: string | null | undefined
+): SpeechBlock[] {
+  const lead = punctuateTitle(title ?? '');
+  if (!lead) return blocks.map((block, index) => ({ ...block, index }));
+  if (blocks.length === 0) {
+    return [{ index: 0, text: '', ranges: [], lead }];
+  }
+  const [first, ...rest] = blocks;
+  return [{ ...first, lead }, ...rest].map((block, index) => ({ ...block, index }));
 }
 
 const ELEMENT_NODE = 1;

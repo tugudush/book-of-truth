@@ -189,6 +189,30 @@ test('prefetch never exceeds maxConcurrent in-flight requests', async () => {
   adapter.dispose();
 });
 
+test('prefetch keeps its slots while an on-demand speak request is in flight', async () => {
+  const pending = [];
+  const client = createFakeClient();
+  client.synthesize = (request) =>
+    new Promise((resolve) => {
+      pending.push({ request, resolve });
+    });
+  const adapter = createMossSpeechAdapter({
+    client,
+    cache: createFakeCache(),
+    model: 'moss-tts-2.0-pro-preview',
+    defaultVoiceId: 'voice-1',
+    audioFactory: createAudioFactory().factory,
+    createObjectUrl: () => 'blob:1',
+    revokeObjectUrl: () => {},
+    maxConcurrent: 2,
+  });
+  adapter.speak(createUtterance('Current.'));
+  adapter.prefetch([createUtterance('One.'), createUtterance('Two.'), createUtterance('Three.')]);
+  for (let i = 0; i < 4; i += 1) await tick();
+  assert.deepEqual(pending.map((entry) => entry.request.text).sort(), ['Current.', 'One.', 'Two.']);
+  adapter.dispose();
+});
+
 test('prefetch synthesizes every utterance in the list', async () => {
   const client = createFakeClient();
   const adapter = createMossSpeechAdapter({

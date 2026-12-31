@@ -58,6 +58,100 @@ test('buildBlockSegments keeps block indices and marks block starts', () => {
   assert.ok(second.every((s, i) => (i === 0) === s.isStart));
 });
 
+test('a block lead is spoken in the same utterance as the opening text', () => {
+  const segments = buildBlockSegments([{ text: 'First paragraph text.', lead: 'Page Title.' }], 80);
+  assert.deepEqual(
+    segments.map((s) => s.text),
+    ['Page Title. First paragraph text.']
+  );
+});
+
+test('a block lead cuts the body at a word boundary to stay within the limit', () => {
+  const body = 'Alpha beta gamma delta epsilon zeta eta theta.';
+  const segments = buildBlockSegments([{ text: body, lead: 'Title.' }], 24);
+  assert.equal(segments[0].text.startsWith('Title. '), true);
+  assert.equal(segments[0].text, 'Title. Alpha beta gamma');
+  assert.ok(segments.every((s) => s.text.length <= 24 || !s.text.includes(' ')));
+  assert.equal(segments.map((s) => s.text).join(' '), `Title. ${body}`);
+  assert.equal(segments[0].isStart, true);
+  assert.ok(segments.slice(1).every((s) => !s.isStart));
+});
+
+test('a lead that fills the limit falls back to normal splitting', () => {
+  const longLead = `${'Word '.repeat(8).trim()}.`;
+  const segments = buildBlockSegments([{ text: 'Body text.', lead: longLead }], 20);
+  assert.ok(segments.length > 1);
+  assert.equal(segments.map((s) => s.text).join(' '), `${longLead} Body text.`);
+  for (const segment of segments) {
+    assert.ok(segment.text.length <= 20 || !segment.text.includes(' '), segment.text);
+  }
+});
+
+test('packBlocks merges consecutive blocks into one segment up to the limit', () => {
+  const blocks = [{ text: 'One.' }, { text: 'Two.' }, { text: 'Three is longer.' }];
+  const packed = buildBlockSegments(blocks, 20, { packBlocks: true });
+  assert.deepEqual(
+    packed.map((s) => [s.blockIndex, s.blockEndIndex, s.text]),
+    [
+      [0, 1, 'One. Two.'],
+      [2, 2, 'Three is longer.'],
+    ]
+  );
+  assert.ok(packed.every((s) => s.isStart));
+  for (const segment of packed) assert.ok(segment.text.length <= 20, segment.text);
+
+  const perBlock = buildBlockSegments(blocks, 20);
+  assert.deepEqual(
+    perBlock.map((s) => [s.blockIndex, s.blockEndIndex, s.text]),
+    [
+      [0, 0, 'One.'],
+      [1, 1, 'Two.'],
+      [2, 2, 'Three is longer.'],
+    ]
+  );
+});
+
+test('packBlocks keeps the page title with the first block and the next block', () => {
+  const segments = buildBlockSegments([{ text: 'Body.', lead: 'Title.' }, { text: 'Next.' }], 40, {
+    packBlocks: true,
+  });
+  assert.deepEqual(
+    segments.map((s) => [s.blockIndex, s.blockEndIndex, s.text]),
+    [[0, 1, 'Title. Body. Next.']]
+  );
+});
+
+test('packBlocks never merges a block that has to be split on its own', () => {
+  const long = `${'word '.repeat(12).trim()}.`;
+  const segments = buildBlockSegments([{ text: 'One.' }, { text: long }, { text: 'Two.' }], 20, {
+    packBlocks: true,
+  });
+  const longSegments = segments.filter((s) => s.blockIndex === 1);
+  assert.ok(longSegments.length > 1);
+  assert.ok(longSegments.every((s) => s.blockEndIndex === 1));
+  assert.equal(longSegments[0].isStart, true);
+  assert.ok(longSegments.slice(1).every((s) => !s.isStart));
+  assert.deepEqual(
+    segments.filter((s) => s.blockIndex !== 1).map((s) => [s.blockIndex, s.blockEndIndex]),
+    [
+      [0, 0],
+      [2, 2],
+    ]
+  );
+});
+
+test('startBlockIndex forces a new segment at that block', () => {
+  const blocks = [{ text: 'One.' }, { text: 'Two.' }, { text: 'Three.' }];
+  const segments = buildBlockSegments(blocks, 100, { packBlocks: true, startBlockIndex: 1 });
+  assert.deepEqual(
+    segments.map((s) => [s.blockIndex, s.blockEndIndex, s.text]),
+    [
+      [0, 0, 'One.'],
+      [1, 2, 'Two. Three.'],
+    ]
+  );
+});
+
 test('corpus sweep: every message page block splits within the browser and MOSS limits', () => {
   const messages = JSON.parse(
     readFileSync(path.join(process.cwd(), 'data', 'messages.json'), 'utf8')

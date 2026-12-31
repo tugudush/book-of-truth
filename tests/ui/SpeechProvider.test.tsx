@@ -22,8 +22,8 @@ function SpeechPage({ slug, title, text, next }: PageProps) {
   useEffect(() => {
     const article = articleRef.current;
     if (!article) return;
-    setPage({ slug, next, getRoots: () => [article] });
-  }, [slug, next, setPage]);
+    setPage({ slug, title, next, getRoots: () => [article] });
+  }, [slug, title, next, setPage]);
 
   return (
     <>
@@ -85,7 +85,10 @@ describe('SpeechProvider continuation', () => {
       await screen.findByRole('button', { name: 'Pause reading' }, { timeout: 3000 })
     ).toBeInTheDocument();
 
-    await waitFor(() => expect(speech.log.some((entry) => entry.text === 'Beta text.')).toBe(true));
+    await waitFor(() =>
+      expect(speech.log.some((entry) => entry.text === 'Page B. Beta text.')).toBe(true)
+    );
+    expect(speech.log.some((entry) => entry.text === 'Page A. Alpha text.')).toBe(true);
     expect(speech.log.filter((entry) => entry.type === 'cancel')).toHaveLength(0);
     expect(
       screen.queryByText('Your browser blocked speech. Press play again.')
@@ -114,6 +117,20 @@ describe('SpeechProvider continuation', () => {
     expect(
       await screen.findByRole('button', { name: 'Pause reading' }, { timeout: 3000 })
     ).toBeInTheDocument();
-    await waitFor(() => expect(speech.log.some((entry) => entry.text === 'Beta text.')).toBe(true));
+    await waitFor(() =>
+      expect(speech.log.some((entry) => entry.text === 'Page B. Beta text.')).toBe(true)
+    );
+  });
+
+  it('speaks the page title together with the first paragraph as one utterance', async () => {
+    const speech: FakeSpeech = installFakeSpeech({ hold: true });
+    renderRoutes();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Listen to this message' }));
+
+    await waitFor(() =>
+      expect(speech.log.filter((entry) => entry.type === 'speak')).toHaveLength(1)
+    );
+    expect(speech.log[0].text).toBe('Page A. Alpha text.');
   });
 });

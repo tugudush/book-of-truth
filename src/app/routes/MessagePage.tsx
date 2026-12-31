@@ -62,6 +62,7 @@ export function MessagePage() {
     if (!article) return;
     setPage({
       slug: page.slug,
+      title: page.title,
       next: page.next ? { slug: page.next.slug, href: `/pages/${page.next.slug}` } : null,
       getRoots: () => [article],
     });

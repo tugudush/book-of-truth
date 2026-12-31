@@ -6,7 +6,7 @@ import {
   describeSpeechError,
   type SpeechEngineOptions,
 } from './engine.ts';
-import { extractBlocks, type SpeechBlock } from './extract.ts';
+import { extractBlocks, type SpeechBlock, type SpeechTextRange } from './extract.ts';
 import type { Highlighter } from './highlight.ts';
 import { buildBlockSegments } from './segments.ts';
 import {
@@ -45,7 +45,7 @@ import {
   toMossVoiceQuery,
   type MossVoiceFilter,
 } from './moss/voiceFilters.ts';
-import { MOSS_MODELS, type MossModelKey } from './moss/settings.ts';
+import { MOSS_AUTO_START_TIMEOUT_MS, MOSS_MODELS, type MossModelKey } from './moss/settings.ts';
 import { isMossSupported } from './moss/support.ts';
 import { mossVoiceToSpeechVoice, pickMossVoice } from './moss/voices.ts';
 
@@ -110,10 +110,6 @@ export interface SpeechControllerOptions {
 }
 
 const DEFAULT_AUTO_START_TIMEOUT_MS = 2500;
-// MOSS synthesizes the first segment over the network, so its audio starts well
-// after the browser engine's. A blocked autoplay still reports `not-allowed`
-// immediately, so a longer fallback timeout only covers slow synthesis.
-const DEFAULT_MOSS_AUTO_START_TIMEOUT_MS = 30_000;
 
 const NOOP_HIGHLIGHTER: Highlighter = {
   show() {},
@@ -437,9 +433,7 @@ export class SpeechController {
     this.clearAutoWatchdog();
     const timeout =
       this.options.autoStartTimeoutMs ??
-      (this.state.engine === 'moss'
-        ? DEFAULT_MOSS_AUTO_START_TIMEOUT_MS
-        : DEFAULT_AUTO_START_TIMEOUT_MS);
+      (this.state.engine === 'moss' ? MOSS_AUTO_START_TIMEOUT_MS : DEFAULT_AUTO_START_TIMEOUT_MS);
     this.autoWatchdog = setTimeout(() => {
       this.autoWatchdog = null;
       if (!this.autoAttempt || this.started) return;
@@ -469,15 +463,28 @@ export class SpeechController {
     }
     if (this.state.error) this.state.error = null;
     const blocks = this.ensureBlocks();
-    const maxChars = this.state.engine === 'moss' ? MOSS_MAX_UTTERANCE_CHARS : MAX_UTTERANCE_CHARS;
-    const segments = buildBlockSegments(blocks, maxChars);
+    const moss = this.state.engine === 'moss';
+    const maxChars = moss ? MOSS_MAX_UTTERANCE_CHARS : MAX_UTTERANCE_CHARS;
+    // MOSS bills and round-trips per utterance, so consecutive paragraphs share
+    // one request up to the limit. Starting from a block always begins a segment
+    // there, so "read from paragraph N" starts exactly at that paragraph.
+    const segments = buildBlockSegments(blocks, maxChars, {
+      packBlocks: moss,
+      startBlockIndex: startBlock,
+    });
     if (segments.length === 0) return;
     const engine = this.ensureEngine();
     engine.load(segments);
     let index = segments.findIndex(
       (segment) => segment.blockIndex === startBlock && segment.isStart
     );
-    if (index === -1) index = segments.findIndex((segment) => segment.blockIndex === startBlock);
+    if (index === -1) {
+      index = segments.findIndex(
+        (segment) =>
+          segment.blockIndex <= startBlock &&
+          startBlock <= (segment.blockEndIndex ?? segment.blockIndex)
+      );
+    }
     if (index === -1) index = 0;
     this.autoAttempt = options.auto === true;
     this.started = false;
@@ -688,11 +695,29 @@ export class SpeechController {
       return;
     }
     this.state.activeBlockIndex = segment.blockIndex;
-    const block = this.blocks?.[segment.blockIndex] ?? null;
+    const block = this.blockSpanFor(segment);
     if (block) this.highlighter.show(block);
     this.options.onBlockChange?.(block);
     this.emit();
   };
+
+  /**
+   * The spoken block, or a block spanning every paragraph packed into the same
+   * utterance, so the highlight covers everything being read.
+   */
+  private blockSpanFor(segment: SpeechSegment): SpeechBlock | null {
+    const blocks = this.blocks;
+    const first = blocks?.[segment.blockIndex];
+    if (!blocks || !first) return null;
+    const endIndex = segment.blockEndIndex ?? segment.blockIndex;
+    if (endIndex <= segment.blockIndex) return first;
+    const ranges: SpeechTextRange[] = [];
+    for (let i = segment.blockIndex; i <= endIndex; i += 1) {
+      const block = blocks[i];
+      if (block) ranges.push(...block.ranges);
+    }
+    return { ...first, ranges };
+  }
 
   private handleQueueEnd = (): void => {
     this.clearAutoWatchdog();
