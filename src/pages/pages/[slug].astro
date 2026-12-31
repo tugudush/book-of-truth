@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import BookmarkButton from '../../components/BookmarkButton.astro';
+import ListenBar from '../../components/ListenBar.astro';
 import { getOrderedPages } from '../../lib/archive.ts';
 import { localiseBodyHtml, withBase } from '../../lib/paths.ts';
 import type { MessagePage, PageNeighbour } from '../../lib/types.ts';
@@ -42,6 +43,13 @@ const bookmarkSection = isIntro
   </div>
 
   <h1>{heading}</h1>
+
+  <ListenBar
+    slug={page.slug}
+    next={next ? { slug: next.slug, href: withBase(`pages/${next.slug}`, base) } : null}
+    contentSelector="article"
+    targetLabel={isIntro ? 'the introduction' : 'this message'}
+  />
 
   <div class="meta-row">
     <p class="meta">

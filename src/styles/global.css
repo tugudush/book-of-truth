@@ -40,6 +40,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html {
   font-size: 18px;
 }
@@ -596,4 +600,325 @@ mark {
 .resource-article td {
   border: 1px solid var(--rule);
   padding: 0.3rem 0.5rem;
+}
+
+/* read aloud */
+.listen-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  margin: 0 0 1rem;
+  padding: 0.5rem 0.65rem;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  font-family: system-ui, sans-serif;
+  font-size: 0.82rem;
+}
+
+.listen-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.listen-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.32rem 0.75rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.listen-main:hover {
+  background: var(--accent);
+  color: var(--panel);
+}
+
+.listen-main:focus-visible,
+.listen-icon-btn:focus-visible,
+.listen-continue:focus-visible,
+.listen-popover button:focus-visible,
+.listen-popover select:focus-visible,
+.listen-popover input:focus-visible,
+.listen-bar .btn-subtle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.listen-icon {
+  width: 0.95rem;
+  height: 0.95rem;
+  fill: currentColor;
+  display: none;
+}
+
+.listen-main[data-state='idle'] .listen-icon-play,
+.listen-main[data-state='playing'] .listen-icon-pause,
+.listen-main[data-state='paused'] .listen-icon-play {
+  display: block;
+}
+
+.listen-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.listen-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.listen-icon-btn:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.listen-icon-btn svg {
+  width: 0.95rem;
+  height: 0.95rem;
+  fill: currentColor;
+}
+
+.listen-status {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.listen-meta {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.listen-settings-btn {
+  margin-left: auto;
+}
+
+.listen-buffering {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+}
+
+.listen-alert {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  margin-top: 0.45rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.listen-alert a {
+  color: var(--accent);
+}
+
+.listen-continue {
+  margin-top: 0.45rem;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--panel);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.listen-popover {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  right: 0;
+  width: min(360px, calc(100vw - 2.5rem));
+  max-height: min(70vh, 520px);
+  overflow: auto;
+  padding: 0.75rem;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.listen-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.listen-field label {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.listen-field select,
+.listen-field input[type='search'],
+.listen-field input[type='password'] {
+  width: 100%;
+  padding: 0.3rem 0.45rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+}
+
+.listen-field-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.listen-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--ink);
+}
+
+.listen-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.listen-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+
+.listen-note a {
+  color: var(--accent);
+}
+
+.listen-rate-value {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+@media (max-width: 520px) {
+  .listen-field-row {
+    grid-template-columns: 1fr;
+  }
+  .listen-status {
+    white-space: normal;
+  }
+}
+
+.speech-block-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  margin-left: 0.3rem;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
+  cursor: pointer;
+  vertical-align: middle;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.speech-block-btn svg {
+  width: 0.7rem;
+  height: 0.7rem;
+  fill: currentColor;
+}
+
+.speech-block-btn:hover,
+.speech-block-btn:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+  opacity: 1;
+}
+
+.speech-block-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+p:hover > .speech-block-btn,
+p:focus-within > .speech-block-btn,
+li:hover > .speech-block-btn,
+li:focus-within > .speech-block-btn,
+h1:hover > .speech-block-btn,
+h1:focus-within > .speech-block-btn,
+h2:hover > .speech-block-btn,
+h2:focus-within > .speech-block-btn,
+h3:hover > .speech-block-btn,
+h3:focus-within > .speech-block-btn,
+h4:hover > .speech-block-btn,
+h4:focus-within > .speech-block-btn,
+h5:hover > .speech-block-btn,
+h5:focus-within > .speech-block-btn,
+h6:hover > .speech-block-btn,
+h6:focus-within > .speech-block-btn,
+blockquote:hover > .speech-block-btn,
+blockquote:focus-within > .speech-block-btn,
+figcaption:hover > .speech-block-btn,
+figcaption:focus-within > .speech-block-btn,
+pre:hover > .speech-block-btn,
+pre:focus-within > .speech-block-btn {
+  opacity: 1;
+}
+
+.speech-block-btn-inline {
+  opacity: 0.5;
+}
+
+.speech-block-btn-inline:hover,
+.speech-block-btn-inline:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .speech-block-btn {
+    opacity: 1;
+  }
+}
+
+::highlight(read-aloud) {
+  background-color: var(--mark);
+}
+
+.tts-active {
+  background: var(--mark);
+  color: inherit;
+  border-radius: 2px;
+}
+
+[data-speaking='true'] {
+  background: var(--accent-soft);
+  border-radius: 4px;
 }

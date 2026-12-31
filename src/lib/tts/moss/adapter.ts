@@ -1,0 +1,380 @@
+import {
+  SpeechEngine,
+  clampSpeechRate,
+  type SpeechEngineOptions,
+  type SpeechSynthesisLike,
+  type SpeechSynthesisUtteranceLike,
+} from '../engine.ts';
+import { audioCacheKey, type MossAudioCache } from './cache.ts';
+import { isMossAbortError, MossTtsError, type MossClientLike } from './client.ts';
+import {
+  MOSS_LANGUAGE,
+  MOSS_MAX_CONCURRENT,
+  MOSS_PREFETCH_COUNT,
+  type MossModelId,
+} from './settings.ts';
+
+export interface MossAudioLike {
+  src: string;
+  playbackRate: number;
+  preservesPitch?: boolean;
+  onended: (() => void) | null;
+  onerror: (() => void) | null;
+  play(): Promise<void> | void;
+  pause(): void;
+}
+
+export type MossAudioFactory = () => MossAudioLike;
+
+export interface MossAdapterOptions {
+  client: MossClientLike;
+  cache: MossAudioCache;
+  model: MossModelId;
+  defaultVoiceId: string;
+  audioFactory?: MossAudioFactory;
+  createObjectUrl?: (blob: Blob) => string;
+  revokeObjectUrl?: (url: string) => void;
+  maxConcurrent?: number;
+  maxPrefetch?: number;
+}
+
+export interface MossSpeechAdapter extends SpeechSynthesisLike {
+  prefetch(utterances: readonly SpeechSynthesisUtteranceLike[]): void;
+  dispose(): void;
+}
+
+interface InFlightEntry {
+  promise: Promise<Blob>;
+  controller: AbortController;
+}
+
+interface PrefetchItem {
+  key: string;
+  voiceId: string;
+  text: string;
+  seq: number;
+}
+
+function defaultAudioFactory(): MossAudioLike {
+  const element = new Audio();
+  let endedHandler: (() => void) | null = null;
+  let errorHandler: (() => void) | null = null;
+  element.onended = () => endedHandler?.();
+  element.onerror = () => errorHandler?.();
+  return {
+    get src(): string {
+      return element.src;
+    },
+    set src(value: string) {
+      element.src = value;
+    },
+    get playbackRate(): number {
+      return element.playbackRate;
+    },
+    set playbackRate(value: number) {
+      element.playbackRate = value;
+    },
+    get preservesPitch(): boolean {
+      return element.preservesPitch;
+    },
+    set preservesPitch(value: boolean) {
+      element.preservesPitch = value;
+    },
+    get onended(): (() => void) | null {
+      return endedHandler;
+    },
+    set onended(handler: (() => void) | null) {
+      endedHandler = handler;
+    },
+    get onerror(): (() => void) | null {
+      return errorHandler;
+    },
+    set onerror(handler: (() => void) | null) {
+      errorHandler = handler;
+    },
+    play: () => element.play(),
+    pause: () => element.pause(),
+  };
+}
+
+function defaultCreateObjectUrl(blob: Blob): string {
+  return URL.createObjectURL(blob);
+}
+
+function defaultRevokeObjectUrl(url: string): void {
+  URL.revokeObjectURL(url);
+}
+
+export function createMossSpeechAdapter(options: MossAdapterOptions): MossSpeechAdapter {
+  const {
+    client,
+    cache,
+    model,
+    defaultVoiceId,
+    maxConcurrent = MOSS_MAX_CONCURRENT,
+    maxPrefetch = MOSS_PREFETCH_COUNT,
+  } = options;
+  const audioFactory = options.audioFactory ?? defaultAudioFactory;
+  const createObjectUrl = options.createObjectUrl ?? defaultCreateObjectUrl;
+  const revokeObjectUrl = options.revokeObjectUrl ?? defaultRevokeObjectUrl;
+  const language = MOSS_LANGUAGE;
+
+  const inFlight = new Map<string, InFlightEntry>();
+  const prefetchQueue: PrefetchItem[] = [];
+  let requestSeq = 0;
+  let prefetchSeq = 0;
+  let currentAudio: MossAudioLike | null = null;
+  let currentUrl: string | null = null;
+  let disposed = false;
+
+  /**
+   * Drops the current audio element. Every segment plays on a fresh element so
+   * a late `error`/`ended` event from a replaced source can never reach the
+   * handlers of the next segment.
+   */
+  function disposeAudio(): void {
+    const audio = currentAudio;
+    currentAudio = null;
+    if (audio) {
+      audio.onended = null;
+      audio.onerror = null;
+      try {
+        audio.pause();
+      } catch {
+        // Some environments throw when pausing an unloaded element.
+      }
+    }
+    const url = currentUrl;
+    currentUrl = null;
+    if (url !== null) {
+      try {
+        revokeObjectUrl(url);
+      } catch {
+        // Revoking a stale URL must never break playback.
+      }
+    }
+  }
+
+  function startSynthesis(key: string, voiceId: string, text: string): InFlightEntry {
+    const existing = inFlight.get(key);
+    if (existing) return existing;
+    const controller = new AbortController();
+    const promise = (async () => {
+      try {
+        const cached = await cache.get(key);
+        if (cached) return cached;
+        const blob = await client.synthesize({
+          text,
+          voiceId,
+          model,
+          language,
+          signal: controller.signal,
+        });
+        // Caching is best-effort: a slow or wedged IndexedDB must not delay
+        // playback. The memory layer is filled synchronously.
+        void cache.put(key, blob).catch(() => {});
+        return blob;
+      } finally {
+        inFlight.delete(key);
+        pumpPrefetch();
+      }
+    })();
+    const entry: InFlightEntry = { promise, controller };
+    inFlight.set(key, entry);
+    return entry;
+  }
+
+  function pumpPrefetch(): void {
+    if (disposed) return;
+    while (inFlight.size < maxConcurrent && prefetchQueue.length > 0) {
+      const item = prefetchQueue.shift();
+      if (!item) return;
+      if (item.seq !== prefetchSeq) continue;
+      if (inFlight.has(item.key)) continue;
+      void cache.get(item.key).then((cached) => {
+        if (disposed || item.seq !== prefetchSeq) return;
+        if (cached || inFlight.has(item.key)) return;
+        if (inFlight.size >= maxConcurrent) {
+          prefetchQueue.unshift(item);
+          return;
+        }
+        void startSynthesis(item.key, item.voiceId, item.text).promise.catch(() => {
+          // Prefetch failures are retried when the segment actually speaks.
+        });
+      });
+    }
+  }
+
+  function abortAll(): void {
+    prefetchSeq += 1;
+    for (const entry of inFlight.values()) entry.controller.abort();
+    inFlight.clear();
+    prefetchQueue.length = 0;
+  }
+
+  function playBlob(blob: Blob, utterance: SpeechSynthesisUtteranceLike, requestId: number): void {
+    if (requestId !== requestSeq || disposed) return;
+    disposeAudio();
+    const audio = audioFactory();
+    const url = createObjectUrl(blob);
+    currentAudio = audio;
+    currentUrl = url;
+    audio.src = url;
+    audio.playbackRate = clampSpeechRate(utterance.rate);
+    audio.preservesPitch = true;
+    const detach = () => {
+      audio.onended = null;
+      audio.onerror = null;
+    };
+    audio.onended = () => {
+      if (requestId !== requestSeq) return;
+      detach();
+      utterance.onend?.();
+    };
+    audio.onerror = () => {
+      if (requestId !== requestSeq) return;
+      detach();
+      utterance.onerror?.('synthesis-failed');
+    };
+    try {
+      Promise.resolve(audio.play())
+        .then(() => {
+          if (requestId !== requestSeq || disposed) return;
+          utterance.onstart?.();
+        })
+        .catch((error: unknown) => {
+          if (requestId !== requestSeq) return;
+          detach();
+          const name =
+            typeof error === 'object' && error !== null && 'name' in error
+              ? (error as { name?: unknown }).name
+              : undefined;
+          utterance.onerror?.(name === 'NotAllowedError' ? 'not-allowed' : 'synthesis-failed');
+        });
+    } catch {
+      if (requestId === requestSeq) {
+        detach();
+        utterance.onerror?.('synthesis-failed');
+      }
+    }
+  }
+
+  function cancel(): void {
+    requestSeq += 1;
+    disposeAudio();
+    abortAll();
+  }
+
+  function dispose(): void {
+    if (disposed) return;
+    cancel();
+    disposed = true;
+  }
+
+  return {
+    /** MOSS synthesizes over the network, so audio starts well after `speak()`. */
+    buffersAudio: true,
+
+    speak(utterance: SpeechSynthesisUtteranceLike): void {
+      if (disposed) return;
+      const requestId = ++requestSeq;
+      disposeAudio();
+      const voiceId = utterance.voice?.voiceURI ?? defaultVoiceId;
+      void (async () => {
+        try {
+          const key = await audioCacheKey({ model, voiceId, language, text: utterance.text });
+          if (requestId !== requestSeq || disposed) return;
+          const entry = startSynthesis(key, voiceId, utterance.text);
+          const blob = await entry.promise;
+          if (requestId !== requestSeq || disposed) return;
+          playBlob(blob, utterance, requestId);
+        } catch (error) {
+          if (requestId !== requestSeq || disposed) return;
+          if (isMossAbortError(error)) return;
+          const code = error instanceof MossTtsError ? error.code : 'network';
+          utterance.onerror?.(code);
+        }
+      })();
+    },
+
+    cancel,
+
+    resume(): void {
+      // HTMLAudioElement playback does not need the engine's heartbeat.
+    },
+
+    getVoices() {
+      return [];
+    },
+
+    prefetch(utterances: readonly SpeechSynthesisUtteranceLike[]): void {
+      if (disposed) return;
+      const upcoming = utterances.slice(0, maxPrefetch);
+      if (upcoming.length === 0) return;
+      const seq = ++prefetchSeq;
+      prefetchQueue.length = 0;
+      const items = upcoming.map((utterance) => ({
+        voiceId: utterance.voice?.voiceURI ?? defaultVoiceId,
+        text: utterance.text,
+        seq,
+      }));
+      void Promise.all(
+        items.map(async (item) => ({
+          ...item,
+          key: await audioCacheKey({ model, voiceId: item.voiceId, language, text: item.text }),
+        }))
+      ).then((resolved) => {
+        if (disposed || seq !== prefetchSeq) return;
+        prefetchQueue.push(...resolved);
+        pumpPrefetch();
+      });
+    },
+
+    dispose,
+  };
+}
+
+export interface MossEngineOptions extends Omit<SpeechEngineOptions, 'synth'> {
+  client: MossClientLike;
+  cache: MossAudioCache;
+  model: MossModelId;
+  defaultVoiceId: string;
+  audioFactory?: MossAudioFactory;
+  createObjectUrl?: (blob: Blob) => string;
+  revokeObjectUrl?: (url: string) => void;
+  maxConcurrent?: number;
+  maxPrefetch?: number;
+}
+
+export interface MossSpeechEngine {
+  engine: SpeechEngine;
+  adapter: MossSpeechAdapter;
+}
+
+export function createMossSpeechEngine(options: MossEngineOptions): MossSpeechEngine {
+  const {
+    client,
+    cache,
+    model,
+    defaultVoiceId,
+    audioFactory,
+    createObjectUrl,
+    revokeObjectUrl,
+    maxConcurrent,
+    maxPrefetch,
+    ...engineOptions
+  } = options;
+  const adapter = createMossSpeechAdapter({
+    client,
+    cache,
+    model,
+    defaultVoiceId,
+    audioFactory,
+    createObjectUrl,
+    revokeObjectUrl,
+    maxConcurrent,
+    maxPrefetch,
+  });
+  const engine = new SpeechEngine({ ...engineOptions, synth: adapter });
+  return { engine, adapter };
+}
