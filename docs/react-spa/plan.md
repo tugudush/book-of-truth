@@ -313,7 +313,8 @@ flowchart TD
   and disposes it only when the provider unmounts. It exposes state through `useSyncExternalStore`
   (`controller.getState()` + `onState`).
 - `MessagePage` / `ResourcePage` register their page with the provider after the article is in the DOM:
-  `setPage({ slug, next, extract })` where `extract` still uses `extractFromDom([h1, article])` against a `ref` — this
+  `setPage({ slug, next, extract })` where `extract` still uses `extractFromDom([article])` against a `ref` (the `<h1>`
+  title is not read) — this
   keeps text-node ranges for the CSS Custom Highlight API and keeps block counts identical to today.
 - **Controller changes (small, additive)** in [`src/lib/tts/controller.ts`](../../src/lib/tts/controller.ts):
   - new `setPage({ slug, next, extract })` that swaps page context, clears cached blocks, and — when a continuation is

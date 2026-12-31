@@ -8,12 +8,12 @@ test('play, pause, resume, stop and per-block start update the bar', async ({ pa
   await page.goto(MESSAGE);
 
   await expect(page.locator('.listen-bar')).toBeVisible();
-  await expect(page.locator('.listen-meta')).toHaveText('15 paragraphs');
+  await expect(page.locator('.listen-meta')).toHaveText('14 paragraphs');
 
   await page.locator('.listen-main').click();
   await expect(page.locator('.listen-main')).toHaveAttribute('data-state', 'playing');
   await expect(page.locator('[data-listen-label]')).toHaveText('Pause');
-  await expect(page.locator('.listen-status')).toHaveText('Paragraph 1 of 15');
+  await expect(page.locator('.listen-status')).toHaveText('Paragraph 1 of 14');
 
   await page.locator('.listen-main').click();
   await expect(page.locator('.listen-main')).toHaveAttribute('data-state', 'paused');
@@ -24,11 +24,11 @@ test('play, pause, resume, stop and per-block start update the bar', async ({ pa
 
   await page.locator('.listen-icon-btn[aria-label="Stop reading"]').click();
   await expect(page.locator('.listen-main')).toHaveAttribute('data-state', 'idle');
-  await expect(page.locator('.listen-meta')).toHaveText('15 paragraphs');
+  await expect(page.locator('.listen-meta')).toHaveText('14 paragraphs');
 
   await page.locator('.speech-block-btn[data-block-index="2"]').click();
   await expect(page.locator('.listen-main')).toHaveAttribute('data-state', 'playing');
-  await expect(page.locator('.listen-status')).toHaveText('Paragraph 3 of 15');
+  await expect(page.locator('.listen-status')).toHaveText('Paragraph 3 of 14');
 });
 
 test('highlight uses the CSS Custom Highlight API while playing and clears on stop', async ({

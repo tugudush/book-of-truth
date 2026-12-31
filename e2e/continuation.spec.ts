@@ -10,7 +10,7 @@ test('finishing a message with auto-next continues on the next page without an e
   const errors = trackErrors(page);
   await installSpeechStub(page, { autoNext: true, utterMs: 5, holdOnOtherPage: true });
   await page.goto(PAGE_A);
-  await expect(page.locator('.listen-meta')).toHaveText('15 paragraphs');
+  await expect(page.locator('.listen-meta')).toHaveText('14 paragraphs');
 
   await page.locator('.listen-main').click();
 
@@ -24,9 +24,12 @@ test('finishing a message with auto-next continues on the next page without an e
 
   const log = await readSpeechLog(page);
   const speaks = log.filter((entry) => entry.type === 'speak');
-  expect(speaks.length).toBeGreaterThan(15);
+  expect(speaks.length).toBeGreaterThan(14);
+  expect(
+    speaks.some((entry) => (entry.text ?? '').includes('Yes my beloved daughter it is I.'))
+  ).toBe(true);
   expect(speaks.some((entry) => (entry.text ?? '').includes('Mankind Faces Final Cleansing'))).toBe(
-    true
+    false
   );
   expect(log.filter((entry) => entry.type === 'cancel')).toHaveLength(0);
   expect(await page.evaluate(() => sessionStorage.getItem('bot-tts-continue'))).toBeNull();

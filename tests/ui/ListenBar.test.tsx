@@ -11,19 +11,17 @@ import { installFakeSpeech, removeFakeSpeech } from './speechStub.ts';
 
 function TestPage() {
   const { blocks, setPage, play } = useSpeech();
-  const h1Ref = useRef<HTMLHeadingElement>(null);
   const articleRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    const h1 = h1Ref.current;
     const article = articleRef.current;
-    if (!h1 || !article) return;
-    setPage({ slug: 'test', next: null, getRoots: () => [h1, article] });
+    if (!article) return;
+    setPage({ slug: 'test', next: null, getRoots: () => [article] });
   }, [setPage]);
 
   return (
     <>
-      <h1 ref={h1Ref} dangerouslySetInnerHTML={{ __html: 'Test title' }} />
+      <h1 dangerouslySetInnerHTML={{ __html: 'Test title' }} />
       <ListenBar />
       <article
         ref={articleRef}
@@ -58,14 +56,14 @@ describe('ListenBar', () => {
     renderBar();
 
     const main = await screen.findByRole('button', { name: 'Listen to this message' });
-    expect(screen.getByText('3 paragraphs')).toBeInTheDocument();
+    expect(screen.getByText('2 paragraphs')).toBeInTheDocument();
 
     await userEvent.click(main);
     expect(await screen.findByRole('button', { name: 'Pause reading' })).toHaveAttribute(
       'data-state',
       'playing'
     );
-    expect(screen.getByText('Paragraph 1 of 3')).toBeInTheDocument();
+    expect(screen.getByText('Paragraph 1 of 2')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Pause reading' }));
     expect(await screen.findByRole('button', { name: 'Resume reading' })).toHaveAttribute(
@@ -80,7 +78,7 @@ describe('ListenBar', () => {
     expect(
       await screen.findByRole('button', { name: 'Listen to this message' })
     ).toBeInTheDocument();
-    expect(screen.getByText('3 paragraphs')).toBeInTheDocument();
+    expect(screen.getByText('2 paragraphs')).toBeInTheDocument();
   });
 
   it('starts from the chosen paragraph with the per-block buttons', async () => {
@@ -90,7 +88,7 @@ describe('ListenBar', () => {
     const blockButton = await screen.findByRole('button', { name: 'Read from paragraph 2' });
     await userEvent.click(blockButton);
     expect(await screen.findByRole('button', { name: 'Pause reading' })).toBeInTheDocument();
-    expect(screen.getByText('Paragraph 2 of 3')).toBeInTheDocument();
+    expect(screen.getByText('Paragraph 2 of 2')).toBeInTheDocument();
   });
 
   it('opens the settings popover, closes on Escape, and persists rate and auto-next', async () => {

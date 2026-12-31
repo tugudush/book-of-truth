@@ -32,7 +32,6 @@ export function MessagePage() {
   const [page, setLoadedPage] = useState<PageData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const h1Ref = useRef<HTMLHeadingElement>(null);
   const articleRef = useRef<HTMLElement>(null);
 
   const heading = page
@@ -63,13 +62,12 @@ export function MessagePage() {
 
   useEffect(() => {
     if (!page) return;
-    const h1 = h1Ref.current;
     const article = articleRef.current;
     if (!article) return;
     setPage({
       slug: page.slug,
       next: page.next ? { slug: page.next.slug, href: `/pages/${page.next.slug}` } : null,
-      getRoots: () => (h1 ? [h1, article] : [article]),
+      getRoots: () => [article],
     });
   }, [page, setPage]);
 
@@ -143,7 +141,7 @@ export function MessagePage() {
         )}
       </div>
 
-      <h1 ref={h1Ref} dangerouslySetInnerHTML={{ __html: escHtml(heading) }} />
+      <h1 dangerouslySetInnerHTML={{ __html: escHtml(heading) }} />
 
       <ListenBar targetLabel={isIntro ? 'the introduction' : 'this message'} />
 

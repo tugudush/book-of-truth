@@ -17,19 +17,17 @@ interface PageProps {
 
 function SpeechPage({ slug, title, text, next }: PageProps) {
   const { setPage } = useSpeech();
-  const h1Ref = useRef<HTMLHeadingElement>(null);
   const articleRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    const h1 = h1Ref.current;
     const article = articleRef.current;
-    if (!h1 || !article) return;
-    setPage({ slug, next, getRoots: () => [h1, article] });
+    if (!article) return;
+    setPage({ slug, next, getRoots: () => [article] });
   }, [slug, next, setPage]);
 
   return (
     <>
-      <h1 ref={h1Ref}>{title}</h1>
+      <h1>{title}</h1>
       <ListenBar />
       <article ref={articleRef}>
         <p>{text}</p>
@@ -96,8 +94,8 @@ describe('SpeechProvider continuation', () => {
 
   it('shows Continue reading when autoplay is blocked on the next route', async () => {
     localStorage.setItem('bot-tts-auto-next', 'on');
-    // Page A speaks two blocks (heading + paragraph); fail on page B's first utterance.
-    const speech = installFakeSpeech({ utterMs: 3, failAfterSpeaks: 2 });
+    // Page A speaks one block (the paragraph); fail on page B's first utterance.
+    const speech = installFakeSpeech({ utterMs: 3, failAfterSpeaks: 1 });
     renderRoutes();
 
     await userEvent.click(await screen.findByRole('button', { name: 'Listen to this message' }));

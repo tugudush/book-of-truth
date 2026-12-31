@@ -19,7 +19,6 @@ export function ResourcePage() {
   const [resource, setResource] = useState<ResourcePageData | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
-  const h1Ref = useRef<HTMLHeadingElement>(null);
   const articleRef = useRef<HTMLElement>(null);
 
   useDocumentTitle(resource?.title ?? 'Page not found');
@@ -44,13 +43,12 @@ export function ResourcePage() {
 
   useEffect(() => {
     if (!resource) return;
-    const h1 = h1Ref.current;
     const article = articleRef.current;
     if (!article) return;
     setPage({
       slug: resource.slug,
       next: null,
-      getRoots: () => (h1 ? [h1, article] : [article]),
+      getRoots: () => [article],
     });
   }, [resource, setPage]);
 
@@ -90,7 +88,7 @@ export function ResourcePage() {
         {resource.category ? ` › ${resource.category}` : ''}
       </div>
 
-      <h1 ref={h1Ref} dangerouslySetInnerHTML={{ __html: escHtml(resource.title) }} />
+      <h1 dangerouslySetInnerHTML={{ __html: escHtml(resource.title) }} />
 
       <ListenBar targetLabel="this resource" />
 

@@ -24,10 +24,12 @@ place. Working branch: `feature/read-aloud`.
   or inserted inline after the last text node when one `<p>` holds several `<br><br>` paragraphs.
 - **Verification**: `npm test` (89 passing), `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run build`
   (1,540 pages) and `npx astro build --base /bot/` all pass. Browser check on `npm run dev` (Playwright): the bar
-  renders (15 paragraphs on `first-message-from-the-virgin-mary`), browser voices populate the select, Listen → Pause →
+  renders (14 paragraphs on `first-message-from-the-virgin-mary`), browser voices populate the select, Listen → Pause →
   Resume → Stop updates the label and controls, the CSS Custom Highlight applies while playing and clears on stop, and
-  the per-block button for paragraph 3 starts at "Paragraph 3 of 15". The resource page `holy-rosary.64` reports 156
+  the per-block button for paragraph 3 starts at "Paragraph 3 of 14". The resource page `holy-rosary.64` reports 156
   paragraphs with 156 per-block buttons.
+- **Title excluded from read-aloud**: `MessagePage` and `ResourcePage` register only the `<article>` as the speech
+  root, so the message/page `<h1>` title is not spoken and gets no per-block button.
 - **Bug found and fixed during verification**: the browser adapter passed a plain voice descriptor to
   `SpeechSynthesisUtterance.voice`, which the DOM rejects; `browser.ts` now resolves the real `SpeechSynthesisVoice`
   from `speechSynthesis.getVoices()` by `voiceURI`.
@@ -236,8 +238,8 @@ optional deployment mode reads `MOSS_API_KEY` from the server environment and hi
 ### 5.4 Units
 
 The unit is the **block**: a paragraph (a run of content between double `<br>`s or block elements), a heading, a list
-item, or a table row. The page `<h1>` is offered as the first block so playback can announce the message number and
-title; page chrome is never read.
+item, or a table row. The page `<h1>` is not read: playback starts at the message or resource content, and page chrome
+is never read.
 
 ## 6. Architecture
 
@@ -321,7 +323,7 @@ adapter plus plain utterance descriptors and reports `onStatusChange`, `onSegmen
 - The walker works against a minimal `NodeLike` interface (`nodeType`, `nodeName`, `childNodes?`, `data?`) so unit tests
   can feed a small hand-built tree, in the same spirit as `StorageLike` in
   [`bookmarks.ts`](../../src/lib/bookmarks.ts).
-- The `<h1>` is passed alongside the content element as roots, so block 0 is the page title (heading included).
+- Only the content element is passed as the root, so the page `<h1>` title is never spoken.
 - Nothing is read from `bodyText`; the DOM is the single source of truth for what is displayed and therefore for what is
   spoken.
 
@@ -349,7 +351,7 @@ adapter plus plain utterance descriptors and reports `onStatusChange`, `onSegmen
 - Tested invariant: joining a block's segment texts with single spaces reproduces the normalised block text.
 - Expected shape: an average 2,478-character page yields roughly 20–40 blocks and 30–60 browser utterances; the longest
   page (9,134 characters) stays well within a few hundred utterances. Measured examples: `first-message-from-the-virgin-mary`
-  yields 15 blocks (title + 14 paragraphs); the `holy-rosary.64` resource page yields 156 blocks.
+  yields 14 blocks (the title is not read); the `holy-rosary.64` resource page yields 156 blocks.
 
 ### 7.4 Engine (`engine.ts`)
 
@@ -759,7 +761,7 @@ check that headings, list items, and table rows are read in order and images are
 
 4. **Keys:** bring-your-own-key only, `sessionStorage` by default; a shared server key stays an opt-in deployment
    feature behind `MOSS_API_KEY`.
-5. **Units:** paragraph blocks; the `<h1>` is the first block; per-block "Read from here" buttons are included.
+5. **Units:** paragraph blocks; the `<h1>` title is not read; per-block "Read from here" buttons are included.
 6. **Pause model:** resume restarts the current utterance (no mid-sentence resume).
 7. **Voice/speed changes while playing:** restart the current utterance with the new settings.
 8. **Continuation default:** the "Continue to the next message" setting is **off** by default.
