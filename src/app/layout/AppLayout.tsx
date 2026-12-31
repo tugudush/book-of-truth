@@ -1,5 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
+import { ClearDataDialog, ClearDataIcon } from '../../components/ClearDataDialog.tsx';
 import { ThemeSwitch } from '../../components/ThemeSwitch.tsx';
 import { useArchive } from '../../providers/ArchiveProvider.tsx';
 import { useBookmarks } from '../../providers/BookmarksProvider.tsx';
@@ -8,6 +9,7 @@ export function AppLayout() {
   const { manifest, error, retry } = useArchive();
   const { entries } = useBookmarks();
   const location = useLocation();
+  const [clearDataOpen, setClearDataOpen] = useState(false);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -54,7 +56,18 @@ export function AppLayout() {
             </span>
           </NavLink>
           <NavLink to="/resources">Resources</NavLink>
-          <ThemeSwitch />
+          <div className="header-actions">
+            <ThemeSwitch />
+            <button
+              type="button"
+              className="clear-data-trigger"
+              aria-label="Clear app data"
+              title="Clear app data"
+              onClick={() => setClearDataOpen(true)}
+            >
+              <ClearDataIcon size={14} />
+            </button>
+          </div>
         </nav>
       </header>
 
@@ -66,6 +79,8 @@ export function AppLayout() {
         Archive of <a href={manifest.source}>botmission.org</a>, captured {captured}. All content
         belongs to the original publisher. Unofficial personal archive; no endorsement implied.
       </footer>
+
+      {clearDataOpen && <ClearDataDialog onClose={() => setClearDataOpen(false)} />}
     </div>
   );
 }

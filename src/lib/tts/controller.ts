@@ -588,6 +588,10 @@ export class SpeechController {
   }
 
   setEngine(kind: SpeechEngineKind): void {
+    this.switchEngine(kind, true);
+  }
+
+  private switchEngine(kind: SpeechEngineKind, persist: boolean): void {
     if (kind === this.state.engine) return;
     const wasPlaying = this.state.status === 'playing';
     const block = this.state.activeBlockIndex ?? 0;
@@ -604,10 +608,43 @@ export class SpeechController {
     this.state.error = null;
     this.highlighter.clear();
     this.options.onBlockChange?.(null);
-    saveEngine(this.local, kind);
+    if (persist) saveEngine(this.local, kind);
     if (kind === 'moss') void this.fetchMossConfig();
     this.emit();
     if (wasPlaying) void this.play(block);
+  }
+
+  /**
+   * Re-reads persisted speech preferences into the live controller without
+   * writing defaults back to storage (used after "Clear app data").
+   */
+  reloadSettings(): void {
+    const settings = loadSpeechSettings(this.local);
+    const mossKey = loadMossKey(this.local, this.session);
+
+    this.state.autoNext = settings.autoNext;
+    this.state.rate = settings.rate;
+    this.engine?.setRate(settings.rate);
+    this.state.browserVoiceUri = settings.voiceUri;
+    if (this.engine && this.engineKind === 'browser') {
+      this.engine.setVoice(pickVoice(this.state.browserVoices, this.state.browserVoiceUri));
+    }
+
+    const prevModel = this.state.mossModel;
+    const prevVoice = this.state.mossVoiceId;
+    this.switchEngine(settings.engine, false);
+    this.applyMossKey(mossKey, hasRememberedMossKey(this.local), false);
+    this.state.mossModel = loadMossModel(this.local);
+    this.state.mossVoiceId = loadMossVoice(this.local);
+    if (this.state.engine === 'moss' && this.engine) {
+      if (prevModel !== this.state.mossModel) {
+        this.rebuildMossEngineIfNeeded();
+      } else if (prevVoice !== this.state.mossVoiceId) {
+        const voice = this.resolveMossVoice();
+        this.engine.setVoice(voice ? mossVoiceToSpeechVoice(voice) : null);
+      }
+    }
+    this.emit();
   }
 
   setBrowserVoice(uri: string | null): void {
@@ -634,8 +671,12 @@ export class SpeechController {
   }
 
   setMossKey(key: string | null, remember: boolean): void {
-    saveMossKey(this.local, this.session, key, remember);
+    this.applyMossKey(key, remember, true);
+  }
+
+  private applyMossKey(key: string | null, remember: boolean, persist: boolean): void {
     const trimmed = key && key.trim().length > 0 ? key.trim() : null;
+    if (persist) saveMossKey(this.local, this.session, trimmed, remember);
     this.invalidateMossVoices();
     this.playSeq += 1;
     this.state.mossKeyPresent = trimmed !== null;
