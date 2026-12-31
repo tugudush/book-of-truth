@@ -29,10 +29,17 @@ export function dataUrl(relPath: string): string {
 }
 
 function fetchJson<T>(relPath: string): Promise<T> {
-  return fetch(dataUrl(relPath)).then((res) => {
+  return fetch(dataUrl(relPath)).then(async (res) => {
     if (res.status === 404) throw new DataNotFoundError(relPath);
     if (!res.ok) throw new Error(`Failed to load ${relPath} (${res.status})`);
-    return res.json() as Promise<T>;
+    const text = await res.text();
+    try {
+      return JSON.parse(text) as T;
+    } catch (error) {
+      // SPA fallbacks answer missing data paths with index.html and HTTP 200.
+      if (/^\s*</.test(text)) throw new DataNotFoundError(relPath);
+      throw error;
+    }
   });
 }
 

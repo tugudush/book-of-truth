@@ -108,8 +108,12 @@ export function SettingsPopover({
   };
 
   const onClearCache = async () => {
-    await clearMossCache();
-    setCacheStatus('MOSS audio cache cleared.');
+    const ok = await clearMossCache();
+    setCacheStatus(
+      ok
+        ? 'MOSS audio cache cleared.'
+        : 'Could not clear the MOSS audio cache. Cached audio may remain in this browser.'
+    );
   };
 
   return (

@@ -25,7 +25,7 @@ export function MessagePage() {
   const { slug = '' } = useParams<{ slug: string }>();
   const navigate = useNavigate();
   const { getPageMeta, getNeighbours, loadPage, prefetchPage } = useArchive();
-  const { blocks, setPage, play } = useSpeech();
+  const { blocks, setPage, clearPage, play } = useSpeech();
 
   const meta = getPageMeta(slug);
   const neighbours = getNeighbours(slug);
@@ -66,7 +66,8 @@ export function MessagePage() {
       next: page.next ? { slug: page.next.slug, href: `/pages/${page.next.slug}` } : null,
       getRoots: () => [article],
     });
-  }, [page, setPage]);
+    return () => clearPage(page.slug);
+  }, [page, setPage, clearPage]);
 
   // Keep same-origin links inside the article in the SPA; external links and
   // downloads fall through to the browser.

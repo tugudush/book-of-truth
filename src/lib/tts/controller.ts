@@ -55,6 +55,7 @@ export interface SpeechControllerState {
   buffering: boolean;
   engine: SpeechEngineKind;
   activeBlockIndex: number | null;
+  activeBlockEndIndex: number | null;
   blockCount: number;
   rate: number;
   autoNext: boolean;
@@ -179,6 +180,7 @@ export class SpeechController {
   private readonly session: StorageLike | null;
   private readonly highlighter: Highlighter;
   private state: SpeechControllerState;
+  private pageSlug: string;
   private pageNext: { href: string; slug: string } | null;
   private extractPage: () => SpeechBlock[];
   private pendingContinuation: string | null = null;
@@ -190,6 +192,9 @@ export class SpeechController {
   private mossConfigLoaded = false;
   private mossNextCursor: string | null = null;
   private latchedMossVoiceId: string | null = null;
+  private playSeq = 0;
+  private mossVoicesRequest = 0;
+  private mossVoicesAbort: AbortController | null = null;
   private autoAttempt = false;
   private started = false;
   private autoWatchdog: ReturnType<typeof setTimeout> | null = null;
@@ -201,6 +206,7 @@ export class SpeechController {
     this.local = options.storage.local;
     this.session = options.storage.session;
     this.highlighter = options.highlighter ?? NOOP_HIGHLIGHTER;
+    this.pageSlug = options.slug;
     this.pageNext = options.next;
     this.extractPage = options.extract;
     const settings = options.settings ?? loadSpeechSettings(this.local);
@@ -212,6 +218,7 @@ export class SpeechController {
       buffering: false,
       engine: settings.engine,
       activeBlockIndex: null,
+      activeBlockEndIndex: null,
       blockCount: 0,
       rate: settings.rate,
       autoNext: settings.autoNext,
@@ -349,7 +356,9 @@ export class SpeechController {
    */
   setPage(page: SpeechControllerPage): void {
     if (this.disposed) return;
+    this.playSeq += 1;
     const continuing = this.pendingContinuation === page.slug;
+    this.pageSlug = page.slug;
     this.pageNext = page.next;
     this.extractPage = page.extract;
     this.blocks = null;
@@ -363,6 +372,7 @@ export class SpeechController {
       this.stop();
     } else if (!continuing) {
       this.state.activeBlockIndex = null;
+      this.state.activeBlockEndIndex = null;
       this.highlighter.clear();
     }
 
@@ -375,6 +385,31 @@ export class SpeechController {
 
     this.emit();
     if (continuing) void this.play(0, { auto: true });
+  }
+
+  /**
+   * Stops playback when a page unmounts for a manual navigation. When the
+   * queue ended with auto-next, the pending continuation belongs to the next
+   * page, so keep the engine intact until that page registers.
+   */
+  clearPage(slug: string): void {
+    if (this.disposed || this.pageSlug !== slug) return;
+    this.pageSlug = '';
+    this.playSeq += 1;
+    if (this.pendingContinuation !== null) {
+      this.blocks = null;
+      this.state.blockCount = 0;
+      this.state.activeBlockIndex = null;
+      this.state.activeBlockEndIndex = null;
+      return;
+    }
+    this.stop();
+    this.pageNext = null;
+    this.extractPage = () => [];
+    this.blocks = null;
+    this.state.blockCount = 0;
+    this.state.nextHref = null;
+    this.emit();
   }
 
   private ensureEngine(): SpeechEngine {
@@ -446,21 +481,24 @@ export class SpeechController {
 
   async play(startBlock = 0, options: { auto?: boolean } = {}): Promise<void> {
     if (this.disposed || !this.state.supported) return;
+    const playId = ++this.playSeq;
     if (!options.auto) {
       this.state.continueBlocked = false;
       this.pendingContinuation = null;
     }
     if (this.state.engine === 'moss') {
       const ready = await this.ensureMossReady();
-      if (!ready) return;
+      if (this.disposed || playId !== this.playSeq || !ready) return;
       if (!this.resolveMossVoice()) {
         await this.loadMossVoices(true);
+        if (this.disposed || playId !== this.playSeq) return;
         if (!this.resolveMossVoice()) {
           this.setError(this.errorFor('moss-voice-not-found'));
           return;
         }
       }
     }
+    if (this.disposed || playId !== this.playSeq) return;
     if (this.state.error) this.state.error = null;
     const blocks = this.ensureBlocks();
     const moss = this.state.engine === 'moss';
@@ -513,6 +551,7 @@ export class SpeechController {
   }
 
   stop(): void {
+    this.playSeq += 1;
     this.clearAutoWatchdog();
     this.autoAttempt = false;
     this.pendingContinuation = null;
@@ -522,11 +561,25 @@ export class SpeechController {
   }
 
   nextBlock(): void {
-    this.engine?.nextBlock();
+    this.stepBlock(1);
   }
 
   previousBlock(): void {
-    this.engine?.previousBlock();
+    this.stepBlock(-1);
+  }
+
+  private stepBlock(direction: -1 | 1): void {
+    if (this.state.engine === 'moss') {
+      if (this.state.status === 'idle') return;
+      const blocks = this.ensureBlocks();
+      const current = this.state.activeBlockIndex ?? 0;
+      const target = Math.min(Math.max(current + direction, 0), blocks.length - 1);
+      if (target === current && direction === 1) return;
+      void this.play(target);
+      return;
+    }
+    if (direction === 1) this.engine?.nextBlock();
+    else this.engine?.previousBlock();
   }
 
   continueReading(): void {
@@ -538,6 +591,7 @@ export class SpeechController {
     if (kind === this.state.engine) return;
     const wasPlaying = this.state.status === 'playing';
     const block = this.state.activeBlockIndex ?? 0;
+    this.playSeq += 1;
     this.clearAutoWatchdog();
     this.autoAttempt = false;
     this.pendingContinuation = null;
@@ -545,6 +599,7 @@ export class SpeechController {
     this.state.engine = kind;
     this.state.status = 'idle';
     this.state.activeBlockIndex = null;
+    this.state.activeBlockEndIndex = null;
     this.state.buffering = false;
     this.state.error = null;
     this.highlighter.clear();
@@ -581,6 +636,8 @@ export class SpeechController {
   setMossKey(key: string | null, remember: boolean): void {
     saveMossKey(this.local, this.session, key, remember);
     const trimmed = key && key.trim().length > 0 ? key.trim() : null;
+    this.invalidateMossVoices();
+    this.playSeq += 1;
     this.state.mossKeyPresent = trimmed !== null;
     this.state.mossRemember = remember && trimmed !== null;
     this.state.mossVoices = [];
@@ -621,9 +678,11 @@ export class SpeechController {
     if (this.state.engine !== 'moss' || !this.engine) return;
     const wasPlaying = this.state.status === 'playing';
     const block = this.state.activeBlockIndex ?? 0;
+    this.playSeq += 1;
     this.disposeEngine();
     this.state.status = 'idle';
     this.state.activeBlockIndex = null;
+    this.state.activeBlockEndIndex = null;
     this.state.buffering = false;
     this.highlighter.clear();
     this.options.onBlockChange?.(null);
@@ -636,16 +695,28 @@ export class SpeechController {
     void this.loadMossVoices(true);
   }
 
+  private invalidateMossVoices(): void {
+    this.mossVoicesRequest += 1;
+    this.mossVoicesAbort?.abort();
+    this.mossVoicesAbort = null;
+    this.state.mossVoicesLoading = false;
+  }
+
   async loadMossVoices(reset = true): Promise<void> {
-    if (this.state.mossVoicesLoading) return;
-    const ready = await this.ensureMossReady();
-    if (!ready) return;
+    const request = ++this.mossVoicesRequest;
+    this.mossVoicesAbort?.abort();
+    const abort = new AbortController();
+    this.mossVoicesAbort = abort;
     this.state.mossVoicesLoading = true;
     this.state.mossVoicesError = null;
     this.emit();
     try {
+      const ready = await this.ensureMossReady();
+      if (request !== this.mossVoicesRequest || abort.signal.aborted) return;
+      if (!ready) return;
       const query = toMossVoiceQuery(this.state.mossFilter, reset ? null : this.mossNextCursor);
-      const list = await this.getClient().listVoices(query);
+      const list = await this.getClient().listVoices(query, abort.signal);
+      if (request !== this.mossVoicesRequest || abort.signal.aborted) return;
       this.state.mossVoices = reset ? list.voices : [...this.state.mossVoices, ...list.voices];
       this.state.mossVoicesHasMore = list.hasMore;
       this.mossNextCursor = list.nextCursor;
@@ -653,22 +724,27 @@ export class SpeechController {
         this.latchedMossVoiceId = this.state.mossVoices[0].id;
       }
     } catch (error) {
+      if (request !== this.mossVoicesRequest || abort.signal.aborted) return;
       this.state.mossVoicesError =
         error instanceof MossTtsError
           ? describeSpeechError(error.code)
           : 'Could not load MOSS voices.';
     } finally {
-      this.state.mossVoicesLoading = false;
-      this.emit();
+      if (request === this.mossVoicesRequest) {
+        this.state.mossVoicesLoading = false;
+        this.mossVoicesAbort = null;
+        this.emit();
+      }
     }
   }
 
   loadMoreMossVoices(): Promise<void> {
+    if (this.state.mossVoicesLoading) return Promise.resolve();
     return this.loadMossVoices(false);
   }
 
-  async clearMossCache(): Promise<void> {
-    await this.getCache().clear();
+  async clearMossCache(): Promise<boolean> {
+    return this.getCache().clear();
   }
 
   dismissError(): void {
@@ -681,6 +757,7 @@ export class SpeechController {
     if (status === 'idle') {
       this.highlighter.clear();
       this.state.activeBlockIndex = null;
+      this.state.activeBlockEndIndex = null;
       this.options.onBlockChange?.(null);
     }
     this.emit();
@@ -689,12 +766,14 @@ export class SpeechController {
   private handleSegment = (segment: SpeechSegment | null): void => {
     if (!segment) {
       this.state.activeBlockIndex = null;
+      this.state.activeBlockEndIndex = null;
       this.highlighter.clear();
       this.options.onBlockChange?.(null);
       this.emit();
       return;
     }
     this.state.activeBlockIndex = segment.blockIndex;
+    this.state.activeBlockEndIndex = segment.blockEndIndex ?? segment.blockIndex;
     const block = this.blockSpanFor(segment);
     if (block) this.highlighter.show(block);
     this.options.onBlockChange?.(block);
@@ -758,6 +837,8 @@ export class SpeechController {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.playSeq += 1;
+    this.invalidateMossVoices();
     this.clearAutoWatchdog();
     this.disposeEngine();
     this.highlighter.dispose();

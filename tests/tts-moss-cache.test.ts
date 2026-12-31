@@ -147,7 +147,7 @@ test('memory cache stores, retrieves, evicts by LRU and clears', async () => {
   assert.equal(await cache.get('a'), null);
   assert.equal(await cache.get('b'), b);
   assert.equal(await cache.get('c'), c);
-  await cache.clear();
+  assert.equal(await cache.clear(), true);
   assert.equal(await cache.get('b'), null);
 });
 
@@ -163,7 +163,7 @@ test('indexedDB cache persists across instances and clears', async () => {
   assert.ok(loaded);
   assert.equal(loaded.size, blob.size);
 
-  await second.clear();
+  assert.equal(await second.clear(), true);
   const third = createMossAudioCache({ indexedDB, dbName: 'test-tts', storeName: 'audio' });
   assert.equal(await third.get('key-1'), null);
 });
@@ -181,4 +181,21 @@ test('a broken IndexedDB degrades to memory-only caching', async () => {
   const blob = new Blob(['audio'], { type: 'audio/mpeg' });
   await cache.put('k', blob);
   assert.equal(await cache.get('k'), blob);
+  assert.equal(await cache.clear(), false);
+  assert.equal(await cache.get('k'), null);
+});
+
+test('clear reports a blocked IndexedDB deletion as failure', async () => {
+  const blocked = {
+    open() {
+      throw new Error('unused');
+    },
+    deleteDatabase() {
+      const request = {};
+      setTimeout(() => request.onblocked?.(), 0);
+      return request;
+    },
+  };
+  const cache = createMossAudioCache({ indexedDB: blocked });
+  assert.equal(await cache.clear(), false);
 });

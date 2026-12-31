@@ -16,7 +16,7 @@ export interface AudioCacheKeyInput {
 export interface MossAudioCache {
   get(key: string): Promise<Blob | null>;
   put(key: string, blob: Blob): Promise<void>;
-  clear(): Promise<void>;
+  clear(): Promise<boolean>;
 }
 
 export interface MossAudioCacheOptions {
@@ -117,7 +117,7 @@ class MemoryLru {
 interface IndexedDbStore {
   get(key: string): Promise<Blob | null>;
   put(key: string, blob: Blob): Promise<void>;
-  clear(): Promise<void>;
+  clear(): Promise<boolean>;
 }
 
 /** IndexedDB is an optimization; a stuck operation must not stall playback. */
@@ -302,7 +302,7 @@ function createIndexedDbStore(
         throw error;
       }
     },
-    async clear(): Promise<void> {
+    async clear(): Promise<boolean> {
       const pending = dbPromise;
       dbPromise = null;
       if (pending) {
@@ -311,22 +311,25 @@ function createIndexedDbStore(
       }
       // Always delete the database: audio cached in a previous page load
       // exists even when this load never opened it.
-      await new Promise<void>((resolve) => {
+      return await new Promise<boolean>((resolve) => {
         let request: IDBOpenDBRequest;
         try {
           request = factory.deleteDatabase(dbName);
         } catch {
-          resolve();
+          resolve(false);
           return;
         }
-        const timer = setTimeout(resolve, IDB_TRANSACTION_TIMEOUT_MS);
-        const done = () => {
+        let settled = false;
+        const finish = (ok: boolean) => {
+          if (settled) return;
+          settled = true;
           clearTimeout(timer);
-          resolve();
+          resolve(ok);
         };
-        request.onsuccess = done;
-        request.onerror = done;
-        request.onblocked = done;
+        const timer = setTimeout(() => finish(false), IDB_TRANSACTION_TIMEOUT_MS);
+        request.onsuccess = () => finish(true);
+        request.onerror = () => finish(false);
+        request.onblocked = () => finish(false);
       });
     },
   };
@@ -358,8 +361,9 @@ function createMemoryStore(maxBytes: number, maxEntries: number): IndexedDbStore
         count -= 1;
       }
     },
-    async clear(): Promise<void> {
+    async clear(): Promise<boolean> {
       records.clear();
+      return true;
     },
   };
 }
@@ -408,12 +412,12 @@ export function createMossAudioCache(options: MossAudioCacheOptions = {}): MossA
         // Quota or private-mode failures leave the memory cache working.
       }
     },
-    async clear(): Promise<void> {
+    async clear(): Promise<boolean> {
       memory.clear();
       try {
-        await store.clear();
+        return await store.clear();
       } catch {
-        // Nothing else to clear.
+        return false;
       }
     },
   };

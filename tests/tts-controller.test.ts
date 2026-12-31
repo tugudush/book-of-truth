@@ -406,3 +406,176 @@ test('dispose stops the engine and ignores later play calls', async () => {
   await controller.play();
   assert.equal(FakeEngine.instances.length, count);
 });
+
+test('stopping or replacing a pending MOSS play prevents the engine from starting', async () => {
+  const local = createMemoryStorage({
+    [TTS_ENGINE_KEY]: 'moss',
+    [TTS_MOSS_KEY]: 'test-key',
+    [TTS_MOSS_VOICE_KEY]: 'voice-1',
+  });
+  const client = {
+    setApiKey() {},
+    async fetchConfig() {
+      return { serverKey: false };
+    },
+    async listVoices() {
+      return { voices: [], hasMore: false, nextCursor: null };
+    },
+    async synthesize() {
+      throw new Error('unused');
+    },
+  };
+  const { controller } = makeController({ local, options: { client } });
+
+  const stopped = controller.play();
+  controller.stop();
+  await stopped;
+  assert.equal(FakeEngine.instances.length, 0);
+
+  const replaced = controller.play();
+  controller.setPage(pageFor('page-b'));
+  await replaced;
+  assert.equal(FakeEngine.instances.length, 0);
+  controller.dispose();
+});
+
+test('clearPage stops manual navigation but keeps auto-next continuation', async () => {
+  const manual = makeController();
+  await manual.controller.play();
+  manual.controller.clearPage('page-a');
+  assert.equal(manual.controller.getState().status, 'idle');
+  manual.controller.dispose();
+
+  FakeEngine.instances = [];
+  const auto = makeController();
+  auto.controller.setAutoNext(true);
+  await auto.controller.play();
+  const engine = FakeEngine.instances.at(-1);
+  engine.end();
+  assert.deepEqual(auto.navigations, ['/pages/page-b']);
+
+  auto.controller.clearPage('page-a');
+  assert.equal(engine.disposed, false);
+  auto.controller.setPage(pageFor('page-b'));
+  assert.equal(engine.played.length, 2);
+  assert.equal(auto.controller.getState().status, 'playing');
+  auto.controller.dispose();
+});
+
+test('MOSS paragraph navigation rebuilds playback from the chosen paragraph', async () => {
+  const local = createMemoryStorage({
+    [TTS_ENGINE_KEY]: 'moss',
+    [TTS_MOSS_KEY]: 'test-key',
+    [TTS_MOSS_VOICE_KEY]: 'voice-1',
+  });
+  const threeBlocks = [
+    { index: 0, text: 'First block.', ranges: [] },
+    { index: 1, text: 'Second block.', ranges: [] },
+    { index: 2, text: 'Third block.', ranges: [] },
+  ];
+  const { controller } = makeController({
+    local,
+    options: {
+      extract: () => threeBlocks,
+      client: {
+        setApiKey() {},
+        async fetchConfig() {
+          return { serverKey: false };
+        },
+        async listVoices() {
+          return { voices: [], hasMore: false, nextCursor: null };
+        },
+        async synthesize() {
+          throw new Error('unused');
+        },
+      },
+    },
+  });
+
+  await controller.play();
+  const engine = FakeEngine.instances.at(-1);
+  assert.deepEqual(
+    engine.loaded.map((segment) => [segment.blockIndex, segment.blockEndIndex]),
+    [[0, 2]]
+  );
+  assert.equal(controller.getState().activeBlockIndex, 0);
+  assert.equal(controller.getState().activeBlockEndIndex, 2);
+
+  controller.nextBlock();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(engine.played.at(-1), 1);
+  assert.equal(controller.getState().activeBlockIndex, 1);
+  assert.equal(controller.getState().activeBlockEndIndex, 2);
+
+  controller.nextBlock();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(engine.played.at(-1), 1);
+  assert.equal(controller.getState().activeBlockIndex, 2);
+  assert.equal(controller.getState().activeBlockEndIndex, 2);
+
+  controller.previousBlock();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(engine.played.at(-1), 1);
+  assert.equal(controller.getState().activeBlockIndex, 1);
+  assert.equal(controller.getState().activeBlockEndIndex, 2);
+  controller.dispose();
+});
+
+test('MOSS voice filter changes supersede in-flight requests and discard stale responses', async () => {
+  const local = createMemoryStorage({
+    [TTS_ENGINE_KEY]: 'moss',
+    [TTS_MOSS_KEY]: 'test-key',
+  });
+  const requests = [];
+  const client = {
+    setApiKey() {},
+    async fetchConfig() {
+      return { serverKey: false };
+    },
+    async synthesize() {
+      throw new Error('unused');
+    },
+    listVoices(query, signal) {
+      return new Promise((resolve) => {
+        requests.push({ query, signal, resolve });
+      });
+    },
+  };
+  const { controller } = makeController({ local, options: { client } });
+
+  controller.setMossVoiceFilter({ ...controller.getState().mossFilter, keyword: 'first' });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(requests.length, 1);
+
+  controller.setMossVoiceFilter({ ...controller.getState().mossFilter, keyword: 'second' });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].signal.aborted, true);
+  assert.equal(requests[1].query.keyword, 'second');
+
+  requests[0].resolve({
+    voices: [
+      { id: 'first-voice', name: 'first-voice', language: 'English', tags: [], voiceTags: [] },
+    ],
+    hasMore: false,
+    nextCursor: null,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(controller.getState().mossVoices.length, 0);
+  assert.equal(controller.getState().mossVoicesLoading, true);
+
+  requests[1].resolve({
+    voices: [
+      { id: 'second-voice', name: 'second-voice', language: 'English', tags: [], voiceTags: [] },
+    ],
+    hasMore: false,
+    nextCursor: null,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(
+    controller.getState().mossVoices.map((voice) => voice.id),
+    ['second-voice']
+  );
+  assert.equal(controller.getState().mossVoicesLoading, false);
+  controller.dispose();
+});

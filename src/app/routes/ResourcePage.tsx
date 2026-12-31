@@ -15,7 +15,7 @@ const BASE = import.meta.env.BASE_URL;
 
 export function ResourcePage() {
   const { slug = '' } = useParams<{ slug: string }>();
-  const { blocks, setPage, play } = useSpeech();
+  const { blocks, setPage, clearPage, play } = useSpeech();
   const [resource, setResource] = useState<ResourcePageData | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
@@ -51,7 +51,8 @@ export function ResourcePage() {
       next: null,
       getRoots: () => [article],
     });
-  }, [resource, setPage]);
+    return () => clearPage(resource.slug);
+  }, [resource, setPage, clearPage]);
 
   if (status === 'missing') return <NotFoundPage />;
   if (status === 'error') {

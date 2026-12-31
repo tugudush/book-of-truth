@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
+import { createMemoryRouter, Link, Outlet, RouterProvider } from 'react-router';
 import { useEffect, useRef } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ListenBar } from '../../src/components/ListenBar.tsx';
@@ -16,18 +16,20 @@ interface PageProps {
 }
 
 function SpeechPage({ slug, title, text, next }: PageProps) {
-  const { setPage } = useSpeech();
+  const { setPage, clearPage } = useSpeech();
   const articleRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const article = articleRef.current;
     if (!article) return;
     setPage({ slug, title, next, getRoots: () => [article] });
-  }, [slug, title, next, setPage]);
+    return () => clearPage(slug);
+  }, [slug, title, next, setPage, clearPage]);
 
   return (
     <>
       <h1>{title}</h1>
+      <Link to="/">Leave</Link>
       <ListenBar />
       <article ref={articleRef}>
         <p>{text}</p>
@@ -36,7 +38,7 @@ function SpeechPage({ slug, title, text, next }: PageProps) {
   );
 }
 
-const nextOfA = { slug: 'page-b', href: '/page-b' };
+const nextOfA = { slug: 'page-b', href: '/pages/page-b' };
 
 function renderRoutes() {
   const router = createMemoryRouter(
@@ -48,18 +50,19 @@ function renderRoutes() {
           </SpeechProvider>
         ),
         children: [
+          { path: '/', element: <div>Home</div> },
           {
-            path: '/page-a',
+            path: '/pages/page-a',
             element: <SpeechPage slug="page-a" title="Page A" text="Alpha text." next={nextOfA} />,
           },
           {
-            path: '/page-b',
+            path: '/pages/page-b',
             element: <SpeechPage slug="page-b" title="Page B" text="Beta text." next={null} />,
           },
         ],
       },
     ],
-    { initialEntries: ['/page-a'] }
+    { initialEntries: ['/pages/page-a'] }
   );
   return render(<RouterProvider router={router} />);
 }
@@ -132,5 +135,17 @@ describe('SpeechProvider continuation', () => {
       expect(speech.log.filter((entry) => entry.type === 'speak')).toHaveLength(1)
     );
     expect(speech.log[0].text).toBe('Page A. Alpha text.');
+  });
+
+  it('stops reading when leaving a readable page for a non-reading route', async () => {
+    const speech = installFakeSpeech({ hold: true });
+    renderRoutes();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Listen to this message' }));
+    expect(await screen.findByRole('button', { name: 'Pause reading' })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('link', { name: 'Leave' }));
+    expect(await screen.findByText('Home')).toBeInTheDocument();
+    await waitFor(() => expect(speech.log.some((entry) => entry.type === 'cancel')).toBe(true));
   });
 });

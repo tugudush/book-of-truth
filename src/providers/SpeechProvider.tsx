@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { withBase } from '../lib/paths.ts';
 import {
   createSpeechController,
@@ -52,13 +52,26 @@ interface SpeechActions {
   setMossVoiceFilter: (filter: MossVoiceFilter) => void;
   loadMossVoices: (reset?: boolean) => Promise<void>;
   loadMoreMossVoices: () => Promise<void>;
-  clearMossCache: () => Promise<void>;
+  clearMossCache: () => Promise<boolean>;
 }
 
 interface SpeechContextValue extends SpeechActions {
   state: SpeechControllerState | null;
   blocks: SpeechBlock[];
   setPage: (page: SpeechPage) => void;
+  clearPage: (slug: string) => void;
+}
+
+const BASE = import.meta.env.BASE_URL;
+const BASE_PREFIX = BASE.endsWith('/') ? BASE.slice(0, -1) : BASE;
+
+function isReadablePath(pathname: string): boolean {
+  const relative =
+    BASE_PREFIX && pathname.startsWith(`${BASE_PREFIX}/`)
+      ? pathname.slice(BASE_PREFIX.length)
+      : pathname;
+  const parts = relative.split('/').filter(Boolean);
+  return parts.length === 2 && (parts[0] === 'pages' || parts[0] === 'resources');
 }
 
 const SpeechContext = createContext<SpeechContextValue | null>(null);
@@ -73,6 +86,7 @@ function safeStorage(kind: 'local' | 'session'): Storage | null {
 
 export function SpeechProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const navigateRef = useRef(navigate);
 
   useEffect(() => {
@@ -128,6 +142,12 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
     };
   }, [applyPage]);
 
+  useEffect(() => {
+    if (controller && !isReadablePath(location.pathname)) {
+      controller.stop();
+    }
+  }, [controller, location.pathname]);
+
   const setPage = useCallback(
     (page: SpeechPage) => {
       // A page can register before the provider's creation effect has run
@@ -136,6 +156,14 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
       if (controller) applyPage(controller, page);
     },
     [controller, applyPage]
+  );
+
+  const clearPage = useCallback(
+    (slug: string) => {
+      pendingPageRef.current = null;
+      controller?.clearPage(slug);
+    },
+    [controller]
   );
 
   const actions = useMemo<SpeechActions>(
@@ -163,14 +191,14 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
       loadMossVoices: (reset = true) =>
         controller ? controller.loadMossVoices(reset) : Promise.resolve(),
       loadMoreMossVoices: () => (controller ? controller.loadMoreMossVoices() : Promise.resolve()),
-      clearMossCache: () => (controller ? controller.clearMossCache() : Promise.resolve()),
+      clearMossCache: () => (controller ? controller.clearMossCache() : Promise.resolve(false)),
     }),
     [controller]
   );
 
   const value = useMemo<SpeechContextValue>(
-    () => ({ state, blocks, setPage, ...actions }),
-    [state, blocks, setPage, actions]
+    () => ({ state, blocks, setPage, clearPage, ...actions }),
+    [state, blocks, setPage, clearPage, actions]
   );
 
   return <SpeechContext.Provider value={value}>{children}</SpeechContext.Provider>;

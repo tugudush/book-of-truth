@@ -75,6 +75,7 @@ export function ListenBar({ targetLabel = 'this message' }: ListenBarProps) {
         : `Listen to ${targetLabel}`;
   const blockCount = state.blockCount || blocks.length;
   const activeIndex = state.activeBlockIndex ?? 0;
+  const activeEndIndex = state.activeBlockEndIndex ?? activeIndex;
   const error = state.error;
 
   const openSettings = () => {
@@ -138,7 +139,9 @@ export function ListenBar({ targetLabel = 'this message' }: ListenBarProps) {
             </svg>
           </button>
           <span className="listen-status">
-            Paragraph {Math.min(activeIndex + 1, Math.max(blockCount, 1))} of {blockCount}
+            {activeEndIndex > activeIndex
+              ? `Paragraphs ${Math.min(activeIndex + 1, Math.max(blockCount, 1))}–${Math.min(activeEndIndex + 1, Math.max(blockCount, 1))} of ${blockCount}`
+              : `Paragraph ${Math.min(activeIndex + 1, Math.max(blockCount, 1))} of ${blockCount}`}
           </span>
           <button
             type="button"
