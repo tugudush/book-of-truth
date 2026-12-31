@@ -1,4 +1,5 @@
-import test from 'node:test';
+// @ts-nocheck -- ported from a node:test JS suite; types are checked in app code
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import {
   TTS_CONTINUE_KEY,

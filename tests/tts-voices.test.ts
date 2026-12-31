@@ -1,4 +1,4 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { describeVoice, pickVoice, sortVoices } from '../src/lib/tts/voices.ts';
 

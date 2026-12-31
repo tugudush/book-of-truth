@@ -1,4 +1,5 @@
-import test, { afterEach } from 'node:test';
+// @ts-nocheck -- ported from a node:test JS suite; types are checked in app code
+import { afterEach, test } from 'vitest';
 import assert from 'node:assert/strict';
 import { SpeechController } from '../src/lib/tts/controller.ts';
 import {

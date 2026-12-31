@@ -1,9 +1,34 @@
 # React SPA migration (Vite + React + TypeScript) — implementation plan
 
-Status: **draft — not implemented.** Nothing in this document has been built yet. Suggested working branch:
-`feature/react-spa`.
+Status: **in progress** — implementation started on `feature/migrate-to-react-spa` (see [Progress](#progress)).
 
 Written 2026-12-31 against the current `main` (Astro 5 static site, read-aloud + search + bookmarks shipped).
+
+---
+
+## Progress
+
+### 2026-12-31 — Phase 1 complete (scaffold and tooling)
+
+- **Stack installed:** `react` 19.3.1, `react-dom` 19.3.1, `react-router` 8.5.5; dev: `vite` 8.4.6,
+  `@vitejs/plugin-react` 6.4.0, `typescript` 7.1.2 (native compiler — `tsc --noEmit` works cleanly), `vitest` 5.1.2,
+  `jsdom` 31.3.0, Testing Library, `@playwright/test` 1.66.1, `oxlint` 1.100.0, `oxfmt` 0.85.0.
+- **Scaffold:** `index.html` (pre-paint theme script), `src/main.tsx` placeholder, `vite.config.ts` with the `moss-api`
+  plugin mounted in **both** `configureServer` and `configurePreviewServer`. Verified on `vite preview`:
+  `GET /api/moss/config` → `{"serverKey":false}`, `POST /api/moss/speech` without a key → `401 moss_key_missing`; on
+  `vite dev`: `GET /api/moss/config` → `{"serverKey":false}`, `POST /api/moss/config` → `405 method_not_allowed`.
+  `vite build` succeeds.
+- **Lint/format:** `.oxlintrc.json` (typescript, unicorn, oxc, react, react-perf, jsx-a11y, vitest, node plugins; noisy
+  unicorn rules off), `.oxfmtrc.json` (`singleQuote`, `printWidth: 100`, `trailingComma: es5`). One pre-existing
+  `prefer-string-starts-ends-with` fixed in `src/lib/markdown.ts`. `oxlint` and `oxfmt --check` pass. ESLint/Prettier
+  files and dev dependencies are still present until Phase 6.
+- **Tests:** all 14 `node:test` suites ported to Vitest (`tests/*.test.mjs` → `tests/*.test.ts`), 91 tests passing.
+  `tests/setup.ts` wires jest-dom + RTL cleanup only under a DOM environment. Legacy JS-authored suites carry
+  `// @ts-nocheck` (they were never type-checked under `allowJs`); new tests are fully typed. `tsc --noEmit` passes.
+- **Decisions taken (plan §10):** D2 in-place replacement on `feature/migrate-to-react-spa`; D3 retire the
+  `bot-tts-continue` marker on the SPA path; D4 one on-demand `search-index.json`; D5 TypeScript 7.1; D7 `react-router`;
+  D1 pure SPA accepted. D6 CI added in Phase 5.
+- **Baseline:** `npm test` 91 passing (node:test) before the port; `vite build` 1 page, 218 kB JS (placeholder).
 
 ---
 

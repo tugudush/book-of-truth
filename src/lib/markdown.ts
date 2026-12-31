@@ -21,7 +21,9 @@ function inlineMd(text: string, base: string): string {
   let s = escHtml(text);
   s = s.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_m, alt: string, src: string) => {
     const cleanSrc = src.trim();
-    const resolved = /^img\//.test(cleanSrc) ? withBase(`resources/${cleanSrc}`, base) : cleanSrc;
+    const resolved = cleanSrc.startsWith('img/')
+      ? withBase(`resources/${cleanSrc}`, base)
+      : cleanSrc;
     return `<img src="${escHtml(resolved)}" alt="${escHtml(alt)}" loading="lazy">`;
   });
   s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label: string, href: string) => {
