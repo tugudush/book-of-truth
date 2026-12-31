@@ -203,16 +203,22 @@ test('rate and voice are applied to utterances and restart the current segment',
   assert.equal(synth.spoken.at(-1).text, 'First sentence.');
 });
 
-test('prefetch receives the next two descriptors only', async () => {
+test('prefetch receives every remaining descriptor once playback starts', async () => {
   const synth = new FakeSynth();
   const { engine } = makeEngine(synth);
   engine.load(segments);
   engine.play();
   await tick();
+  assert.deepEqual(synth.prefetched, []);
+  synth.start();
   assert.deepEqual(
     synth.prefetched.map((u) => u.text),
     ['Second sentence.', 'Next block.']
   );
+  synth.end();
+  await tick();
+  synth.start();
+  assert.equal(synth.prefetched.length, 2);
 });
 
 test('buffering is reported for network engines until onstart', async () => {

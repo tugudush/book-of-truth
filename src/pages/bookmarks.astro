@@ -41,17 +41,36 @@ const base = import.meta.env.BASE_URL;
     type BookmarkEntry,
   } from '../lib/bookmarks.ts';
 
-  const root = document.querySelector<HTMLElement>('[data-bookmarks-root]');
-  const statusEl = document.getElementById('bookmarks-status');
-  const listEl = document.getElementById('bookmarks-list');
-  const clearBtn = document.getElementById('bookmarks-clear') as HTMLButtonElement | null;
+  let teardownBookmarks: (() => void) | null = null;
+  let activeRoot: HTMLElement | null = null;
 
-  if (root && statusEl && listEl && clearBtn) {
+  function initBookmarksPage(): void {
+    const root = document.querySelector<HTMLElement>('[data-bookmarks-root]');
+    if (root && root === activeRoot && teardownBookmarks) return;
+    teardownBookmarks?.();
+    teardownBookmarks = null;
+    activeRoot = root;
+    if (!root) return;
+
+    const statusEl = document.getElementById('bookmarks-status');
+    const listEl = document.getElementById('bookmarks-list');
+    const clearBtn = document.getElementById('bookmarks-clear') as HTMLButtonElement | null;
+
+    if (!(root && statusEl && listEl && clearBtn)) return;
+
     const base = root.dataset.base || '/';
     const contentsHref = root.dataset.contentsHref || '/';
     const searchHref = root.dataset.searchHref || '/search';
+    const abort = new AbortController();
     let clearConfirmTimer: number | null = null;
     let clearArmed = false;
+    teardownBookmarks = () => {
+      abort.abort();
+      if (clearConfirmTimer !== null) {
+        window.clearTimeout(clearConfirmTimer);
+        clearConfirmTimer = null;
+      }
+    };
 
     const getStorage = (): Storage | null => {
       try {
@@ -199,13 +218,20 @@ const base = import.meta.env.BASE_URL;
 
     render();
 
-    window.addEventListener(BOOKMARKS_CHANGED_EVENT, render);
-    window.addEventListener('pageshow', render);
-    window.addEventListener('storage', (event) => {
-      if (event.key === BOOKMARKS_STORAGE_KEY || event.key === null) {
-        resetClearButton();
-        render();
-      }
-    });
+    window.addEventListener(BOOKMARKS_CHANGED_EVENT, render, { signal: abort.signal });
+    window.addEventListener('pageshow', render, { signal: abort.signal });
+    window.addEventListener(
+      'storage',
+      (event) => {
+        if (event.key === BOOKMARKS_STORAGE_KEY || event.key === null) {
+          resetClearButton();
+          render();
+        }
+      },
+      { signal: abort.signal }
+    );
   }
+
+  initBookmarksPage();
+  document.addEventListener('astro:page-load', initBookmarksPage);
 </script>

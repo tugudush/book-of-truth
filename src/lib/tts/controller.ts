@@ -103,6 +103,10 @@ export interface SpeechControllerOptions {
 }
 
 const DEFAULT_AUTO_START_TIMEOUT_MS = 2500;
+// MOSS synthesizes the first segment over the network, so its audio starts well
+// after the browser engine's. A blocked autoplay still reports `not-allowed`
+// immediately, so a longer fallback timeout only covers slow synthesis.
+const DEFAULT_MOSS_AUTO_START_TIMEOUT_MS = 30_000;
 
 const NOOP_HIGHLIGHTER: Highlighter = {
   show() {},
@@ -387,7 +391,11 @@ export class SpeechController {
 
   private startAutoWatchdog(): void {
     this.clearAutoWatchdog();
-    const timeout = this.options.autoStartTimeoutMs ?? DEFAULT_AUTO_START_TIMEOUT_MS;
+    const timeout =
+      this.options.autoStartTimeoutMs ??
+      (this.state.engine === 'moss'
+        ? DEFAULT_MOSS_AUTO_START_TIMEOUT_MS
+        : DEFAULT_AUTO_START_TIMEOUT_MS);
     this.autoWatchdog = setTimeout(() => {
       this.autoWatchdog = null;
       if (!this.autoAttempt || this.started) return;

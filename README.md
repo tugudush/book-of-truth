@@ -27,9 +27,9 @@ Every message page and resource page has a sticky **Listen** bar under the title
 Two voice engines are available in the **Voice and speed** popover:
 
 - **Browser (built-in)** — the default. Uses the Web Speech API (`window.speechSynthesis`); voices come from the browser and operating system, nothing is sent anywhere, and it works offline. Some browser voices are network-backed.
-- **MOSS AI** — opt-in per device. Natural neural TTS from `api.moss.cn`, billed by MOSS (CNY 0.20 per 10K characters). Paste your own API key from [platform.moss.cn](https://platform.moss.cn/en/app/api-keys); it is kept in `sessionStorage` by default, in `localStorage` only when "Remember on this device" is ticked, and is never written to backups or logs. Synthesized audio is cached in IndexedDB so replays are free.
+- **MOSS AI** — opt-in per device. Natural neural TTS from `api.moss.cn`, billed by MOSS (CNY 0.20 per 10K characters). Paste your own API key from [platform.moss.cn](https://platform.moss.cn/en/app/api-keys); it is kept in `sessionStorage` by default, in `localStorage` only when "Remember on this device" is ticked, and is never written to backups or logs. Once playback starts, the rest of the message is synthesized in the background and cached in IndexedDB so replays are free.
 
-Preferences (`bot-tts-engine`, `bot-tts-voice`, `bot-tts-rate`, `bot-tts-auto-next`, `bot-tts-moss-voice`, `bot-tts-moss-model`) live in `localStorage`. "Continue to the next message" is off by default; when enabled, finishing a page opens the next one and attempts to keep reading, falling back to a **Continue reading** button when the browser blocks speech without a user gesture.
+Preferences (`bot-tts-engine`, `bot-tts-voice`, `bot-tts-rate`, `bot-tts-auto-next`, `bot-tts-moss-voice`, `bot-tts-moss-model`) live in `localStorage`. "Continue to the next message" is off by default; when enabled, finishing a page opens the next one (via Astro's client-side router, so the document keeps its user activation) and attempts to keep reading, falling back to a **Continue reading** button when the browser blocks speech without a user gesture.
 
 ### MOSS proxy
 

@@ -167,6 +167,7 @@ export class SpeechEngine {
   private generation = 0;
   private startTimer: ReturnType<typeof setTimeout> | null = null;
   private heartbeat: ReturnType<typeof setInterval> | null = null;
+  private prefetchedAll = false;
   private rate: number;
   private voice: SpeechVoiceLike | null;
   private currentSegment: SpeechSegment | null = null;
@@ -270,6 +271,7 @@ export class SpeechEngine {
 
   private cancelPending(): void {
     this.generation += 1;
+    this.prefetchedAll = false;
     if (this.startTimer !== null) {
       clearTimeout(this.startTimer);
       this.startTimer = null;
@@ -294,7 +296,6 @@ export class SpeechEngine {
       this.speakSegment(segment, generation);
     }, this.startDelayMs);
     this.startHeartbeat();
-    this.prefetchUpcoming();
   }
 
   private describeUtterance(segment: SpeechSegment): SpeechSynthesisUtteranceLike {
@@ -312,7 +313,7 @@ export class SpeechEngine {
 
   private prefetchUpcoming(): void {
     if (!this.synth.prefetch) return;
-    const upcoming = this.segments.slice(this.index + 1, this.index + 3);
+    const upcoming = this.segments.slice(this.index + 1);
     if (upcoming.length === 0) return;
     this.synth.prefetch(upcoming.map((segment) => this.describeUtterance(segment)));
   }
@@ -324,6 +325,10 @@ export class SpeechEngine {
         if (generation !== this.generation) return;
         this.setBuffering(false);
         this.onStarted?.();
+        if (!this.prefetchedAll) {
+          this.prefetchedAll = true;
+          this.prefetchUpcoming();
+        }
       },
       onend: () => {
         if (generation !== this.generation) return;

@@ -7,12 +7,7 @@ import {
 } from '../engine.ts';
 import { audioCacheKey, type MossAudioCache } from './cache.ts';
 import { isMossAbortError, MossTtsError, type MossClientLike } from './client.ts';
-import {
-  MOSS_LANGUAGE,
-  MOSS_MAX_CONCURRENT,
-  MOSS_PREFETCH_COUNT,
-  type MossModelId,
-} from './settings.ts';
+import { MOSS_LANGUAGE, MOSS_MAX_CONCURRENT, type MossModelId } from './settings.ts';
 
 export interface MossAudioLike {
   src: string;
@@ -35,7 +30,6 @@ export interface MossAdapterOptions {
   createObjectUrl?: (blob: Blob) => string;
   revokeObjectUrl?: (url: string) => void;
   maxConcurrent?: number;
-  maxPrefetch?: number;
 }
 
 export interface MossSpeechAdapter extends SpeechSynthesisLike {
@@ -52,7 +46,6 @@ interface PrefetchItem {
   key: string;
   voiceId: string;
   text: string;
-  seq: number;
 }
 
 function defaultAudioFactory(): MossAudioLike {
@@ -106,14 +99,7 @@ function defaultRevokeObjectUrl(url: string): void {
 }
 
 export function createMossSpeechAdapter(options: MossAdapterOptions): MossSpeechAdapter {
-  const {
-    client,
-    cache,
-    model,
-    defaultVoiceId,
-    maxConcurrent = MOSS_MAX_CONCURRENT,
-    maxPrefetch = MOSS_PREFETCH_COUNT,
-  } = options;
+  const { client, cache, model, defaultVoiceId, maxConcurrent = MOSS_MAX_CONCURRENT } = options;
   const audioFactory = options.audioFactory ?? defaultAudioFactory;
   const createObjectUrl = options.createObjectUrl ?? defaultCreateObjectUrl;
   const revokeObjectUrl = options.revokeObjectUrl ?? defaultRevokeObjectUrl;
@@ -121,11 +107,23 @@ export function createMossSpeechAdapter(options: MossAdapterOptions): MossSpeech
 
   const inFlight = new Map<string, InFlightEntry>();
   const prefetchQueue: PrefetchItem[] = [];
+  const prefetchSeen = new Set<string>();
+  const keyCache = new Map<string, Promise<string>>();
+  let prefetchChecks = 0;
   let requestSeq = 0;
   let prefetchSeq = 0;
   let currentAudio: MossAudioLike | null = null;
   let currentUrl: string | null = null;
   let disposed = false;
+
+  function cacheKeyFor(voiceId: string, text: string): Promise<string> {
+    const id = `${voiceId}\u0000${text}`;
+    const existing = keyCache.get(id);
+    if (existing) return existing;
+    const pending = audioCacheKey({ model, voiceId, language, text });
+    keyCache.set(id, pending);
+    return pending;
+  }
 
   /**
    * Drops the current audio element. Every segment plays on a fresh element so
@@ -186,20 +184,26 @@ export function createMossSpeechAdapter(options: MossAdapterOptions): MossSpeech
 
   function pumpPrefetch(): void {
     if (disposed) return;
-    while (inFlight.size < maxConcurrent && prefetchQueue.length > 0) {
+    while (prefetchChecks + inFlight.size < maxConcurrent && prefetchQueue.length > 0) {
       const item = prefetchQueue.shift();
       if (!item) return;
-      if (item.seq !== prefetchSeq) continue;
       if (inFlight.has(item.key)) continue;
+      const generation = prefetchSeq;
+      prefetchChecks += 1;
       void cache.get(item.key).then((cached) => {
-        if (disposed || item.seq !== prefetchSeq) return;
-        if (cached || inFlight.has(item.key)) return;
+        if (disposed || generation !== prefetchSeq) return;
+        prefetchChecks -= 1;
+        if (cached || inFlight.has(item.key)) {
+          pumpPrefetch();
+          return;
+        }
         if (inFlight.size >= maxConcurrent) {
           prefetchQueue.unshift(item);
           return;
         }
         void startSynthesis(item.key, item.voiceId, item.text).promise.catch(() => {
           // Prefetch failures are retried when the segment actually speaks.
+          if (generation === prefetchSeq) prefetchSeen.delete(item.key);
         });
       });
     }
@@ -210,6 +214,8 @@ export function createMossSpeechAdapter(options: MossAdapterOptions): MossSpeech
     for (const entry of inFlight.values()) entry.controller.abort();
     inFlight.clear();
     prefetchQueue.length = 0;
+    prefetchSeen.clear();
+    prefetchChecks = 0;
   }
 
   function playBlob(blob: Blob, utterance: SpeechSynthesisUtteranceLike, requestId: number): void {
@@ -282,7 +288,7 @@ export function createMossSpeechAdapter(options: MossAdapterOptions): MossSpeech
       const voiceId = utterance.voice?.voiceURI ?? defaultVoiceId;
       void (async () => {
         try {
-          const key = await audioCacheKey({ model, voiceId, language, text: utterance.text });
+          const key = await cacheKeyFor(voiceId, utterance.text);
           if (requestId !== requestSeq || disposed) return;
           const entry = startSynthesis(key, voiceId, utterance.text);
           const blob = await entry.promise;
@@ -309,25 +315,18 @@ export function createMossSpeechAdapter(options: MossAdapterOptions): MossSpeech
 
     prefetch(utterances: readonly SpeechSynthesisUtteranceLike[]): void {
       if (disposed) return;
-      const upcoming = utterances.slice(0, maxPrefetch);
-      if (upcoming.length === 0) return;
-      const seq = ++prefetchSeq;
-      prefetchQueue.length = 0;
-      const items = upcoming.map((utterance) => ({
-        voiceId: utterance.voice?.voiceURI ?? defaultVoiceId,
-        text: utterance.text,
-        seq,
-      }));
-      void Promise.all(
-        items.map(async (item) => ({
-          ...item,
-          key: await audioCacheKey({ model, voiceId: item.voiceId, language, text: item.text }),
-        }))
-      ).then((resolved) => {
-        if (disposed || seq !== prefetchSeq) return;
-        prefetchQueue.push(...resolved);
-        pumpPrefetch();
-      });
+      const generation = prefetchSeq;
+      for (const utterance of utterances) {
+        const voiceId = utterance.voice?.voiceURI ?? defaultVoiceId;
+        const text = utterance.text;
+        void cacheKeyFor(voiceId, text).then((key) => {
+          if (disposed || generation !== prefetchSeq) return;
+          if (prefetchSeen.has(key) || inFlight.has(key)) return;
+          prefetchSeen.add(key);
+          prefetchQueue.push({ key, voiceId, text });
+          pumpPrefetch();
+        });
+      }
     },
 
     dispose,
@@ -343,7 +342,6 @@ export interface MossEngineOptions extends Omit<SpeechEngineOptions, 'synth'> {
   createObjectUrl?: (blob: Blob) => string;
   revokeObjectUrl?: (url: string) => void;
   maxConcurrent?: number;
-  maxPrefetch?: number;
 }
 
 export interface MossSpeechEngine {
@@ -361,7 +359,6 @@ export function createMossSpeechEngine(options: MossEngineOptions): MossSpeechEn
     createObjectUrl,
     revokeObjectUrl,
     maxConcurrent,
-    maxPrefetch,
     ...engineOptions
   } = options;
   const adapter = createMossSpeechAdapter({
@@ -373,7 +370,6 @@ export function createMossSpeechEngine(options: MossEngineOptions): MossSpeechEn
     createObjectUrl,
     revokeObjectUrl,
     maxConcurrent,
-    maxPrefetch,
   });
   const engine = new SpeechEngine({ ...engineOptions, synth: adapter });
   return { engine, adapter };

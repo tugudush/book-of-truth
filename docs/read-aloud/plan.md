@@ -92,28 +92,29 @@ blocks).
 
 Read and summarised from `tugudush/bible-journey` (branch `main`). Paths below are theirs, not ours.
 
-| Reference path                                      | What it does                                                                                                                                                                                                | Reuse                                                  |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `src/lib/tts/types.ts`                              | `SpeechStatus`, `SpeechEngineKind`, `SpeechSegment`, `SpeechError(Code)`, `SpeechSettings`, char limits                                                                                                     | Port                                                   |
-| `src/lib/tts/engine.ts`                             | `SpeechEngine`: queue, state machine, generation counter, deferred start, 10 s `resume()` heartbeat, pause = cancel + restart segment, item jumps, optional `prefetch`, buffering flag, error mapping       | Port nearly verbatim                                   |
-| `src/lib/tts/text.ts`                               | `normalizeSpeechText`, entity decoding, HTML → speech text, commentary abbreviation expansion                                                                                                               | Port the generic half; drop commentary-specific rules  |
-| `src/lib/tts/segments.ts`                           | `splitIntoUtterances(text, maxChars)`: sentence split with abbreviation guard, comma groups, word fallback, greedy packing, join-invariant                                                                  | Port; replace verse units with block units             |
-| `src/lib/tts/voices.ts`                             | `sortVoices`, `pickVoice`, `describeVoice`                                                                                                                                                                  | Port                                                   |
-| `src/lib/tts/browser.ts`                            | `isSpeechSupported`, `createBrowserSpeechEngine` (real `SpeechSynthesisUtterance` behind the `SpeechSynthesisLike` seam)                                                                                    | Port                                                   |
-| `src/lib/tts/moss/settings.ts`                      | Model IDs, `MOSS_LANGUAGE`, proxy base, timeouts, concurrency/prefetch counts, cache limits                                                                                                                 | Port                                                   |
-| `src/lib/tts/moss/client.ts`                        | `MossTtsClient`: `synthesize` / `listVoices` / `fetchConfig`, bearer auth, timeout + single retry, HTTP → error-code mapping, response-shape validation                                                     | Port                                                   |
-| `src/lib/tts/moss/cache.ts`                         | Memory LRU in front of an IndexedDB LRU; SHA-256 (FNV-1a fallback) key over `model·voiceId·language·text`; all IDB operations time-boxed and failure-tolerant                                               | Port                                                   |
-| `src/lib/tts/moss/adapter.ts`                       | `SpeechSynthesisLike` over MOSS: fetch → `Blob` → object URL → `HTMLAudioElement`, `playbackRate` + `preservesPitch`, prefetch window, in-flight dedupe, abort on cancel, request-id guards, URL revocation | Port                                                   |
-| `src/lib/tts/moss/voices.ts`, `voiceFilters.ts`     | Voice parsing/sorting/picking, English-only filter, narration-first defaults, 100-per-page cursor pagination, voice-ID lookup                                                                               | Port                                                   |
-| `api/moss/{_shared,config,speech,voices}.ts`        | Stateless same-origin proxy: field whitelist, 8,000-char input cap, model allow-list, client key → server-env key resolution, per-IP token bucket in shared-key mode, 60 s upstream timeout, no logging     | Port as Vercel Functions (§5.1, §7.7)                  |
-| `src/features/reader/useSpeech.ts`, `ListenBar.tsx` | React binding and UI (engine select, key field, voice/model pickers, speed, error strip, buffering state)                                                                                                   | Re-implement as a vanilla controller + Astro component |
-| `docs/text-to-speech/{web-speech-api,moss}/plan.md` | Their design rationale, verified browser/API facts, decisions, risks                                                                                                                                        | Use as source; re-verify facts before implementing     |
+| Reference path                                      | What it does                                                                                                                                                                                                                  | Reuse                                                  |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `src/lib/tts/types.ts`                              | `SpeechStatus`, `SpeechEngineKind`, `SpeechSegment`, `SpeechError(Code)`, `SpeechSettings`, char limits                                                                                                                       | Port                                                   |
+| `src/lib/tts/engine.ts`                             | `SpeechEngine`: queue, state machine, generation counter, deferred start, 10 s `resume()` heartbeat, pause = cancel + restart segment, item jumps, optional `prefetch`, buffering flag, error mapping                         | Port nearly verbatim                                   |
+| `src/lib/tts/text.ts`                               | `normalizeSpeechText`, entity decoding, HTML → speech text, commentary abbreviation expansion                                                                                                                                 | Port the generic half; drop commentary-specific rules  |
+| `src/lib/tts/segments.ts`                           | `splitIntoUtterances(text, maxChars)`: sentence split with abbreviation guard, comma groups, word fallback, greedy packing, join-invariant                                                                                    | Port; replace verse units with block units             |
+| `src/lib/tts/voices.ts`                             | `sortVoices`, `pickVoice`, `describeVoice`                                                                                                                                                                                    | Port                                                   |
+| `src/lib/tts/browser.ts`                            | `isSpeechSupported`, `createBrowserSpeechEngine` (real `SpeechSynthesisUtterance` behind the `SpeechSynthesisLike` seam)                                                                                                      | Port                                                   |
+| `src/lib/tts/moss/settings.ts`                      | Model IDs, `MOSS_LANGUAGE`, proxy base, timeouts, concurrency limit, cache limits                                                                                                                                             | Port                                                   |
+| `src/lib/tts/moss/client.ts`                        | `MossTtsClient`: `synthesize` / `listVoices` / `fetchConfig`, bearer auth, timeout + single retry, HTTP → error-code mapping, response-shape validation                                                                       | Port                                                   |
+| `src/lib/tts/moss/cache.ts`                         | Memory LRU in front of an IndexedDB LRU; SHA-256 (FNV-1a fallback) key over `model·voiceId·language·text`; all IDB operations time-boxed and failure-tolerant                                                                 | Port                                                   |
+| `src/lib/tts/moss/adapter.ts`                       | `SpeechSynthesisLike` over MOSS: fetch → `Blob` → object URL → `HTMLAudioElement`, `playbackRate` + `preservesPitch`, whole-message background prefetch, in-flight dedupe, abort on cancel, request-id guards, URL revocation | Port                                                   |
+| `src/lib/tts/moss/voices.ts`, `voiceFilters.ts`     | Voice parsing/sorting/picking, English-only filter, narration-first defaults, 100-per-page cursor pagination, voice-ID lookup                                                                                                 | Port                                                   |
+| `api/moss/{_shared,config,speech,voices}.ts`        | Stateless same-origin proxy: field whitelist, 8,000-char input cap, model allow-list, client key → server-env key resolution, per-IP token bucket in shared-key mode, 60 s upstream timeout, no logging                       | Port as Vercel Functions (§5.1, §7.7)                  |
+| `src/features/reader/useSpeech.ts`, `ListenBar.tsx` | React binding and UI (engine select, key field, voice/model pickers, speed, error strip, buffering state)                                                                                                                     | Re-implement as a vanilla controller + Astro component |
+| `docs/text-to-speech/{web-speech-api,moss}/plan.md` | Their design rationale, verified browser/API facts, decisions, risks                                                                                                                                                          | Use as source; re-verify facts before implementing     |
 
 What does **not** transfer:
 
 - **Auto-continue to the next chapter.** Their reader is a SPA, so "queue end → navigate → keep speaking" happens inside
-  one document. Here every page is a separate static document with no user activation after the load, so the same trick
-  is attempted but must degrade to a visible "Continue reading" action when the browser blocks it (§7.14).
+  one document. Here we use Astro's `<ClientRouter />` (static pages, client-side swap) so the same flow keeps the
+  document's user activation; it still degrades to a visible "Continue reading" action when the browser blocks speech
+  (§7.14).
 - **Verse-level units and per-verse play buttons.** Our pages have no verse markup; the natural unit is the paragraph
   block (§7.1).
 - **Their `storage.ts` / `backup.ts` / data-category wiring.** This repo has no backup feature; persistence is a handful
@@ -180,7 +181,7 @@ What does **not** transfer:
 | Endpoint      | `POST https://api.moss.cn/v1/audio/speech`, `Authorization: Bearer <key>`                                                                                                                                                                                                     | Proxy forwards this path unchanged                                                                                   |
 | Models        | `moss-tts-2.0-pro-preview` (default, most natural), `moss-tts-2.0-flash-preview` (faster); older 1.5/1.0 IDs exist                                                                                                                                                            | Allow-list the model IDs; default Pro, Flash selectable                                                              |
 | Billing       | CNY 0.20 per 10,000 input characters (4 credits / 10K), same for Pro and Flash                                                                                                                                                                                                | Show the cost in the UI; cache audio so replays are free. Whole archive ≈ CNY 75; average page ≈ CNY 0.05            |
-| Rate limits   | 70 requests/minute, 30,000 requests/day, concurrency 4 (shared across model endpoints)                                                                                                                                                                                        | Adapter concurrency 2, prefetch window 2, no automatic retry on 429                                                  |
+| Rate limits   | 70 requests/minute, 30,000 requests/day, concurrency 4 (shared across model endpoints)                                                                                                                                                                                        | Adapter concurrency 2, background prefetch of the remaining message, no automatic retry on 429                       |
 | Request body  | Required `model`, `input`, `voice_id`; optional `language` (full English name), `response_format` (`mp3` recommended), `delivery_method` (`audio` = binary body, `url` = JSON), `stream`, `stream_format` (`audio`/`sse`), `expected_duration_sec`                            | v1: non-streaming `response_format: "mp3"`, `delivery_method: "audio"`, `language: "English"`                        |
 | Input control | `[pause 0.8s]` inserts a 0.1–10 s pause; IPA / Pinyin pronunciation control                                                                                                                                                                                                   | Available later; not injected in v1                                                                                  |
 | Limits        | 32,768-token context, up to 7,500 output tokens                                                                                                                                                                                                                               | Cap MOSS chunks at ~1,200 characters so requests stay far from the ceiling and pause/resume stays responsive         |
@@ -253,7 +254,7 @@ src/lib/tts/
   controller.ts   # vanilla equivalent of the reference useSpeech hook: support detection, voices, queue, engine switching, errors, teardown
   highlight.ts    # CSS Custom Highlight API with a <mark> fallback; blockElement() for scrolling
   moss/
-    settings.ts   # model IDs, language, proxy base, timeouts, concurrency/prefetch, cache limits
+    settings.ts   # model IDs, language, proxy base, timeouts, concurrency, cache limits
     client.ts     # MossTtsClient: synthesize / listVoices / fetchConfig, auth, timeout, retry, error mapping
     cache.ts      # memory LRU + IndexedDB LRU, hashed keys, time-boxed IDB calls, silent degradation
     adapter.ts    # SpeechSynthesisLike over MOSS: fetch → Blob → object URL → HTMLAudioElement, prefetch, abort, revoke
@@ -387,7 +388,7 @@ Behaviour to preserve exactly (each one is a regression risk if simplified):
 - `setRate` / `setVoice` restart the current segment when playing;
 - `nextBlock()` / `previousBlock()` jump to the next/previous segment with `isStart === true` and a different
   `blockIndex` (previous from mid-block restarts the current block first);
-- `prefetch` is called with the next two descriptors only;
+- `prefetch` is called once playback of the current segment starts, with every remaining descriptor of the message;
 - `interrupted` / `canceled` errors end quietly; anything else stops playback and reports a mapped `SpeechError`;
 - `dispose()` cancels, clears timers, and ignores later calls.
 
@@ -417,9 +418,10 @@ Behaviour to preserve exactly (each one is a regression risk if simplified):
   never stall playback.
 - **Adapter.** One fresh `HTMLAudioElement` per segment (so a late `error`/`ended` from a replaced source can never reach
   the next segment's handlers), object URL revoked on stop/change, `playbackRate = clamped rate`,
-  `preservesPitch = true`, `buffersAudio: true` so the UI can show a buffering state, prefetch of the next two segments
-  with in-flight dedupe, max two concurrent requests, abort of everything on cancel, request-id guards on every
-  callback, and `NotAllowedError` from `play()` mapped to `not-allowed`.
+  `preservesPitch = true`, `buffersAudio: true` so the UI can show a buffering state, background synthesis of every
+  remaining segment of the message (queued incrementally with in-flight dedupe, cache hits skipped, max two concurrent
+  requests), abort of everything on cancel, request-id guards on every callback, and `NotAllowedError` from `play()`
+  mapped to `not-allowed`.
 - **Voices.** Parse `id`/`voice_id`, `name`, `language`, `accent`, `gender`, `age_range`, `tone`, `description`, `tags`,
   `voice_tags`; always filter `language=en-US`; default scene filter `narration_knowledge`; page size 100 with
   "Load more" via `after=<next_cursor>`; a pasted exact voice ID bypasses the other filters; "Automatic (recommended)"
@@ -478,8 +480,9 @@ The vanilla counterpart of the reference `useSpeech` hook, with no framework:
   `mossVoicesHasMore`, `mossFilter`, `continueBlocked`, `nextHref`. Block changes go through `onBlockChange`.
 - Continuation: the constructor calls `maybeContinue()`, which consumes a fresh marker for this page and attempts
   `play(0, { auto: true })` (§7.14).
-- Teardown: `dispose()` on `pagehide` disposes the engine, clears timers, removes the voices listener, and clears the
-  highlight; there is no client-side routing in this repo, so every navigation is a full document load.
+- Teardown: `dispose()` on `pagehide` and on `astro:before-swap` (before a client-side navigation) disposes the engine,
+  clears timers, removes the voices listener, and clears the highlight; `ListenBar.astro` re-initializes on
+  `astro:page-load`.
 
 ### 7.9 UI (`ListenBar.astro`)
 
@@ -589,23 +592,33 @@ No silent fallback: the reader opted into a network service and should learn why
 
 ### 7.14 Page lifecycle and cross-page behaviour
 
-- Every navigation is a full document load, so playback stops when the reader leaves a page; `pagehide` cancels speech,
-  aborts in-flight MOSS requests, stops audio, and revokes object URLs.
-- **Continuing to the next message is attempted, with a fallback.** Because a freshly loaded document has no user
-  activation, `speak()` is expected to be refused (`not-allowed`) in at least Safari and Chrome — the reference only gets
-  away with auto-continue because its reader routes client-side. The implemented flow works either way:
+- Navigation uses Astro's `<ClientRouter />` (view transitions with `transition:animate="none"` on `<html>`), so
+  internal links swap the document in place without a full reload. Bundled module scripts execute only once per
+  document, so `ListenBar.astro` initializes on `astro:page-load` and tears down its controller on `astro:before-swap`
+  and `pagehide`; teardown cancels speech, aborts in-flight MOSS requests, stops audio, and revokes object URLs.
+- **Continuing to the next message is attempted, with a fallback.** Client-side navigation keeps the document's sticky
+  user activation, so speech/audio is normally allowed on the next page. The flow still degrades gracefully when a
+  browser refuses:
   - the templates know `next`; `ListenBar.astro` receives `data-next-href` / `data-next-slug` and renders nothing extra
     when there is no next page;
   - when the queue ends with "Continue to the next message" enabled and a next page exists, the controller writes a
-    one-shot marker to `sessionStorage` (`bot-tts-continue` = `{ slug, at }`) and navigates via `window.location.href`;
-  - on load, `maybeContinue()` consumes the marker only if it matches this page and is under 60 s old (the key is deleted
-    immediately, so it can never re-arm), builds the queue and calls `play(0, { auto: true })` without a gesture;
-  - if the browser refuses (`onError`) or no `onstart` arrives within 2.5 s (`autoStartTimeoutMs`, cleared once
-    `onStarted` fires), playback stops cleanly and the bar shows a prominent **Continue reading** button, whose click
-    calls `continueReading()` (`play(0)`) with the required user gesture;
+    one-shot marker to `sessionStorage` (`bot-tts-continue` = `{ slug, at }`) and navigates via `navigate()` from
+    `astro:transitions/client`;
+  - on `astro:page-load`, the freshly initialized controller's `maybeContinue()` consumes the marker only if it matches
+    this page and is under 60 s old (the key is deleted immediately, so it can never re-arm), builds the queue and calls
+    `play(0, { auto: true })` without a gesture; a hard page load (for example a browser without the router) follows the
+    same path through the constructor;
+  - if the browser refuses (`onError`) or no `onstart` arrives within 2.5 s (30 s for MOSS, whose first segment is
+    synthesized over the network; `autoStartTimeoutMs`, cleared once `onStarted` fires), playback stops cleanly and the
+    bar shows a prominent **Continue reading** button, whose click calls `continueReading()` (`play(0)`) with the
+    required user gesture;
   - `continueBlocked` is cleared by a manual play, stop or engine switch; when the setting is off, the existing pager
     next link remains the only way to move on.
 - Cached MOSS audio survives navigation (IndexedDB), so re-listening to a page already heard is free and instant.
+- Other page scripts follow the router's lifecycle so they keep working across client-side navigations: the theme is
+  re-applied on `astro:after-swap`; bookmark buttons and the header count resync on `astro:page-load`; the search and
+  bookmarks pages re-initialize on `astro:page-load` with an `AbortController` tearing down previous listeners and
+  fetches, and search keeps `history.state` when syncing URL parameters.
 
 ## 8. Phases
 
@@ -638,7 +651,7 @@ the manual checks in §9.2 remain the acceptance gate for audible behaviour.
   - _engine_ (fake synth): in-order playback; `end` advances; stale `end`/`error` after cancel is ignored; pause cancels
     and resume re-speaks the same segment; next/previous block jumps; error mapping and `interrupted`/`canceled`
     handling; rate/voice applied per utterance; deferred `speak`; no double-queueing; `dispose` clears timers; prefetch
-    receives exactly the next two descriptors.
+    receives every remaining descriptor once playback starts.
   - _settings_: clamping, invalid JSON, missing keys, key storage in session vs local, forget clears both.
   - _controller_ (fake engine + fake storage): queue built lazily from blocks; an engine switch stops the previous engine
     and restarts the current block; a key or model change recreates the MOSS engine; `pagehide` tears everything down;
@@ -650,7 +663,8 @@ the manual checks in §9.2 remain the acceptance gate for audible behaviour.
     record/evict/clear against a stub; cache hit bypasses the client; storage failures degrade to memory.
   - _MOSS adapter_ (fake client, cache, audio element): fetch-then-play with `playbackRate`; `ended` → `onend`; `error`
     and `play()` rejection → `onerror`; cancel aborts, stops audio, revokes URLs; stale callbacks ignored; prefetch
-    dedupes with in-flight requests, respects concurrency, skips cached keys, never prefetches the current segment.
+    queues every given segment, dedupes with in-flight requests, respects concurrency, skips cached keys, and never
+    prefetches the current segment.
 - **Existing suites stay green**: `tests/archive.test.mjs`, `tests/bookmarks.test.mjs`, `tests/search.test.mjs`.
 - **Project checks**: `npm test`, `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run build`, plus a
   non-root `astro build --base /bot/` verification (the search work set this precedent).
