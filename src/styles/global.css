@@ -294,6 +294,18 @@ footer.site {
   color: var(--muted);
 }
 
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .searchbox {
   width: 100%;
   font: inherit;
@@ -304,6 +316,54 @@ footer.site {
   border-radius: 8px;
   background: var(--panel);
   color: var(--ink);
+}
+
+.searchbox:focus-visible,
+.search-field select:focus-visible,
+.search-field input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.search-filters {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.9rem;
+  font-family: system-ui, sans-serif;
+  font-size: 0.78rem;
+}
+
+.search-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 9rem;
+  color: var(--muted);
+}
+
+.search-field select,
+.search-field input {
+  min-height: 2rem;
+  padding: 0.28rem 0.4rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.82rem;
+}
+
+.search-error {
+  color: var(--accent);
+  font-family: system-ui, sans-serif;
+  font-size: 0.82rem;
+  margin: 0 0 0.7rem;
+}
+
+.search-more {
+  margin-top: 0.8rem;
 }
 
 .search-controls {
@@ -424,7 +484,8 @@ mark {
 }
 
 .bookmark-btn:focus-visible,
-.btn-subtle:focus-visible {
+.btn-subtle:focus-visible,
+.search-option input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }

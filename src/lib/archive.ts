@@ -6,6 +6,7 @@ import {
   renderResourceMarkdown,
 } from './markdown.ts';
 import { withBase } from './paths.ts';
+import { normalizeSearchDate } from './dates.ts';
 import type {
   EnrichedResource,
   MessagePage,
@@ -134,13 +135,21 @@ export function getResourceCategories(base = '/'): Array<[string, EnrichedResour
   return Array.from(byCategory.entries());
 }
 
+function searchDateFields(
+  rawDate: string | null | undefined
+): Pick<SearchEntry, 'date' | 'dateIso'> {
+  const date = rawDate || '';
+  const dateIso = normalizeSearchDate(date);
+  return dateIso ? { date, dateIso } : { date };
+}
+
 export function getSearchEntries(base = '/'): SearchEntry[] {
   const pages = getOrderedPages().map(({ page }): SearchEntry => ({
     kind: 'page',
     slug: page.slug,
     href: withBase(`pages/${page.slug}`, base),
     title: page.number ? `${page.number} ${page.title}` : page.title,
-    date: page.date || '',
+    ...searchDateFields(page.date),
     section: page.sectionTitle || (page.kind === 'intro' ? 'Introduction' : ''),
     text: page.bodyText,
   }));
@@ -150,7 +159,7 @@ export function getSearchEntries(base = '/'): SearchEntry[] {
     slug: r.slug,
     href: r.directDownload && r.pdfHref ? r.pdfHref : withBase(`resources/${r.slug}`, base),
     title: r.title,
-    date: r.date || '',
+    ...searchDateFields(r.date),
     section: `Downloads · ${r.category || 'Other'}`,
     text: r.bodyText || r.description || '',
     ...(r.directDownload && r.pdfHref && r.file?.name ? { download: r.file.name } : {}),
