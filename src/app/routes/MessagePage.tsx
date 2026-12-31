@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { BlockPlayButtons } from '../../components/BlockPlayButtons.tsx';
 import { BookmarkButton } from '../../components/BookmarkButton.tsx';
 import { ListenBar } from '../../components/ListenBar.tsx';
+import { recordLastReading } from '../../lib/lastReadingStore.ts';
 import { escHtml } from '../../lib/markdown.ts';
 import { withBase } from '../../lib/paths.ts';
 import type { PageData } from '../../lib/types.ts';
@@ -68,6 +69,25 @@ export function MessagePage() {
     });
     return () => clearPage(page.slug);
   }, [page, setPage, clearPage]);
+
+  useEffect(() => {
+    if (!meta) return;
+    const section =
+      meta.kind === 'intro'
+        ? 'Introduction'
+        : [meta.sectionTitle, !meta.groupDirect ? meta.groupTitle : null]
+            .filter(Boolean)
+            .join(' › ') || undefined;
+    recordLastReading({
+      kind: 'page',
+      slug: meta.slug,
+      title: meta.title,
+      href: withBase(`pages/${meta.slug}`, BASE),
+      section,
+      date: meta.date ?? undefined,
+      number: meta.number,
+    });
+  }, [meta]);
 
   // Keep same-origin links inside the article in the SPA; external links and
   // downloads fall through to the browser.
