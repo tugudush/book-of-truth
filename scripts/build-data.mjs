@@ -12,6 +12,7 @@ import {
 } from '../src/lib/markdown.ts';
 import { localiseBodyHtml, withBase } from '../src/lib/paths.ts';
 import { normalizeSearchDate } from '../src/lib/dates.ts';
+import { formatMessageTitle } from '../src/lib/formatTitle.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const DATA_DIR = path.join(ROOT, 'data');
@@ -57,10 +58,12 @@ async function main() {
   await mkdir(path.join(OUT_DIR, 'resources'), { recursive: true });
 
   // --- ordered pages + prev/next -------------------------------------------------
-  const ordered = [archive.intro];
+  const ordered = [{ ...archive.intro, title: formatMessageTitle(archive.intro.title) }];
   for (const section of archive.sections) {
     for (const group of section.groups) {
-      for (const page of group.pages) ordered.push(page);
+      for (const page of group.pages) {
+        ordered.push({ ...page, title: formatMessageTitle(page.title) });
+      }
     }
   }
   const neighbours = new Map();
