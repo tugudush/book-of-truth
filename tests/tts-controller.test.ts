@@ -3,13 +3,13 @@ import { afterEach, test } from 'vitest';
 import assert from 'node:assert/strict';
 import { SpeechController } from '../src/lib/tts/controller.ts';
 import {
-  TTS_CONTINUE_KEY,
   TTS_ENGINE_KEY,
   TTS_MOSS_KEY,
   TTS_MOSS_VOICE_KEY,
   TTS_RATE_KEY,
-  armContinuation,
 } from '../src/lib/tts/settings.ts';
+
+const TTS_CONTINUE_KEY = 'bot-tts-continue';
 
 function createMemoryStorage(initial = {}) {
   const store = new Map(Object.entries(initial));
@@ -149,16 +149,27 @@ test('pause, resume, stop and block navigation delegate to the engine', async ()
   controller.dispose();
 });
 
-test('queue end with auto-next arms the continuation marker and navigates', async () => {
-  const { controller, session, navigations, local } = makeController();
+function pageFor(slug, next = null, extract = () => blocks) {
+  return { slug, next, extract };
+}
+
+test('queue end with auto-next navigates and continues on the same engine via setPage', async () => {
+  const { controller, session, navigations } = makeController();
   controller.setAutoNext(true);
   await controller.play();
   const engine = FakeEngine.instances.at(-1);
   engine.end();
   assert.deepEqual(navigations, ['/pages/page-b']);
-  const marker = JSON.parse(session.getItem(TTS_CONTINUE_KEY));
-  assert.equal(marker.slug, 'page-b');
-  assert.equal(local.getItem(TTS_CONTINUE_KEY), null);
+  // No sessionStorage marker is written on the in-document path.
+  assert.equal(session.getItem(TTS_CONTINUE_KEY), null);
+  assert.equal(engine.disposed, false);
+
+  controller.setPage(pageFor('page-b', { href: '/pages/page-c', slug: 'page-c' }));
+  assert.equal(FakeEngine.instances.length, 1, 'the engine instance is reused');
+  assert.equal(engine.disposed, false);
+  assert.equal(engine.played.length, 2);
+  assert.equal(engine.played[1], 0);
+  assert.equal(controller.getState().status, 'playing');
   controller.dispose();
 });
 
@@ -170,19 +181,21 @@ test('queue end without auto-next does not navigate', async () => {
   controller.dispose();
 });
 
-test('continuation marker attempts autoplay and falls back when speech is blocked', async () => {
-  const session = createMemoryStorage();
-  armContinuation(session, 'page-a');
-  const { controller } = makeController({ session });
+test('continuation autoplay falls back to Continue reading when speech is blocked', async () => {
+  const { controller } = makeController();
+  controller.setAutoNext(true);
+  await controller.play();
   const engine = FakeEngine.instances.at(-1);
+  engine.end();
+  controller.setPage(pageFor('page-b'));
   assert.equal(controller.getState().status, 'playing');
-  assert.equal(engine.played.length, 1);
+  assert.equal(engine.played.length, 2);
   engine.error('not-allowed');
   assert.equal(controller.getState().continueBlocked, true);
   assert.equal(controller.getState().error, null);
-  assert.equal(controller.getState().status, 'playing');
   controller.continueReading();
   assert.equal(controller.getState().continueBlocked, false);
+  assert.equal(engine.played.length, 3);
   controller.dispose();
 });
 
@@ -192,11 +205,8 @@ test('MOSS continuation waits for network synthesis before flagging a blocked au
     [TTS_MOSS_KEY]: 'test-key',
     [TTS_MOSS_VOICE_KEY]: 'voice-1',
   });
-  const session = createMemoryStorage();
-  armContinuation(session, 'page-a');
   const { controller } = makeController({
     local,
-    session,
     options: {
       autoStartTimeoutMs: undefined,
       client: {
@@ -213,8 +223,12 @@ test('MOSS continuation waits for network synthesis before flagging a blocked au
       },
     },
   });
-  await new Promise((resolve) => setTimeout(resolve, 60));
+  controller.setAutoNext(true);
+  await controller.play();
   const engine = FakeEngine.instances.at(-1);
+  engine.end();
+  controller.setPage(pageFor('page-b'));
+  await new Promise((resolve) => setTimeout(resolve, 60));
   assert.equal(controller.getState().continueBlocked, false);
   assert.equal(controller.getState().status, 'playing');
   engine.error('not-allowed');
@@ -223,9 +237,11 @@ test('MOSS continuation waits for network synthesis before flagging a blocked au
 });
 
 test('continuation watchdog stops playback when audio never starts', async () => {
-  const session = createMemoryStorage();
-  armContinuation(session, 'page-a');
-  const { controller } = makeController({ session });
+  const { controller } = makeController();
+  controller.setAutoNext(true);
+  await controller.play();
+  FakeEngine.instances.at(-1).end();
+  controller.setPage(pageFor('page-b'));
   await new Promise((resolve) => setTimeout(resolve, 40));
   assert.equal(controller.getState().continueBlocked, true);
   assert.equal(controller.getState().status, 'idle');
@@ -233,13 +249,63 @@ test('continuation watchdog stops playback when audio never starts', async () =>
 });
 
 test('a continuation that starts is not flagged as blocked', async () => {
-  const session = createMemoryStorage();
-  armContinuation(session, 'page-a');
-  const { controller } = makeController({ session });
+  const { controller } = makeController();
+  controller.setAutoNext(true);
+  await controller.play();
+  FakeEngine.instances.at(-1).end();
+  controller.setPage(pageFor('page-b'));
   FakeEngine.instances.at(-1).start();
   await new Promise((resolve) => setTimeout(resolve, 40));
   assert.equal(controller.getState().continueBlocked, false);
   assert.equal(controller.getState().status, 'playing');
+  controller.dispose();
+});
+
+test('setPage without a pending continuation stops the previous page and extracts the new blocks', async () => {
+  const { controller } = makeController();
+  await controller.play();
+  const engine = FakeEngine.instances.at(-1);
+  assert.equal(controller.getState().status, 'playing');
+
+  const nextBlocks = [{ index: 0, text: 'Next page block.', ranges: [] }];
+  controller.setPage(pageFor('page-b', null, () => nextBlocks));
+  assert.equal(engine.disposed, false);
+  assert.equal(controller.getState().status, 'idle');
+  assert.equal(controller.getState().blockCount, 1);
+  assert.equal(controller.getState().activeBlockIndex, null);
+  assert.equal(controller.getState().nextHref, null);
+  controller.dispose();
+});
+
+test('stop, manual play, and engine switch clear a pending continuation', async () => {
+  const { controller } = makeController();
+  controller.setAutoNext(true);
+  await controller.play();
+  const engine = FakeEngine.instances.at(-1);
+
+  // stop() clears the pending continuation armed by the queue end
+  engine.end();
+  controller.stop();
+  controller.setPage(pageFor('page-b'));
+  assert.equal(controller.getState().status, 'idle');
+  assert.equal(engine.played.length, 1);
+
+  // a manual play() clears the pending continuation armed by the queue end
+  controller.setPage(pageFor('page-a', { href: '/pages/page-b', slug: 'page-b' }));
+  await controller.play();
+  engine.end();
+  await controller.play(0);
+  controller.setPage(pageFor('page-b'));
+  assert.equal(controller.getState().status, 'idle');
+
+  // switching engine clears the pending continuation and disposes the engine
+  controller.setPage(pageFor('page-a', { href: '/pages/page-b', slug: 'page-b' }));
+  await controller.play();
+  engine.end();
+  controller.setEngine('moss');
+  controller.setPage(pageFor('page-b'));
+  assert.equal(controller.getState().status, 'idle');
+  assert.equal(engine.disposed, true);
   controller.dispose();
 });
 

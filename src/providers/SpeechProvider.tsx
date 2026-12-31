@@ -1,0 +1,181 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { useNavigate } from 'react-router';
+import { withBase } from '../lib/paths.ts';
+import {
+  createSpeechController,
+  extractFromDom,
+  type SpeechController,
+  type SpeechControllerState,
+} from '../lib/tts/controller.ts';
+import type { SpeechBlock } from '../lib/tts/extract.ts';
+import { createDomHighlighter } from '../lib/tts/highlight.ts';
+import { scrollBlockIntoView } from '../lib/tts/scroll.ts';
+import type { MossModelKey } from '../lib/tts/moss/settings.ts';
+import type { MossVoiceFilter } from '../lib/tts/moss/voiceFilters.ts';
+import type { SpeechEngineKind } from '../lib/tts/types.ts';
+
+export interface SpeechPage {
+  slug: string;
+  next: { href: string; slug: string } | null;
+  getRoots: () => Element[];
+}
+
+interface SpeechActions {
+  play: (index?: number) => void;
+  toggle: () => void;
+  pause: () => void;
+  resume: () => void;
+  stop: () => void;
+  nextBlock: () => void;
+  previousBlock: () => void;
+  continueReading: () => void;
+  dismissError: () => void;
+  setEngine: (kind: SpeechEngineKind) => void;
+  setBrowserVoice: (uri: string | null) => void;
+  setRate: (rate: number) => void;
+  setAutoNext: (enabled: boolean) => void;
+  setMossKey: (key: string | null, remember: boolean) => void;
+  forgetMossKey: () => void;
+  setMossModel: (model: MossModelKey) => void;
+  setMossVoice: (voiceId: string | null) => void;
+  setMossVoiceFilter: (filter: MossVoiceFilter) => void;
+  loadMossVoices: (reset?: boolean) => Promise<void>;
+  loadMoreMossVoices: () => Promise<void>;
+  clearMossCache: () => Promise<void>;
+}
+
+interface SpeechContextValue extends SpeechActions {
+  state: SpeechControllerState | null;
+  blocks: SpeechBlock[];
+  setPage: (page: SpeechPage) => void;
+}
+
+const SpeechContext = createContext<SpeechContextValue | null>(null);
+
+function safeStorage(kind: 'local' | 'session'): Storage | null {
+  try {
+    return kind === 'local' ? window.localStorage : window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function SpeechProvider({ children }: { children: ReactNode }) {
+  const navigate = useNavigate();
+  const navigateRef = useRef(navigate);
+
+  useEffect(() => {
+    navigateRef.current = navigate;
+  }, [navigate]);
+
+  const [controller, setController] = useState<SpeechController | null>(null);
+  const [state, setState] = useState<SpeechControllerState | null>(null);
+  const [blocks, setBlocks] = useState<SpeechBlock[]>([]);
+  const pendingPageRef = useRef<SpeechPage | null>(null);
+
+  const applyPage = useCallback((instance: SpeechController, page: SpeechPage) => {
+    let extracted: SpeechBlock[] = [];
+    try {
+      extracted = extractFromDom(page.getRoots());
+    } catch {
+      extracted = [];
+    }
+    setBlocks(extracted);
+    instance.setPage({
+      slug: page.slug,
+      next: page.next,
+      extract: () => extracted,
+    });
+  }, []);
+
+  useEffect(() => {
+    const base = import.meta.env.BASE_URL;
+    const proxyBase = import.meta.env.PUBLIC_MOSS_PROXY_BASE || withBase('api/moss', base);
+    const instance = createSpeechController({
+      slug: '',
+      next: null,
+      extract: () => [],
+      storage: { local: safeStorage('local'), session: safeStorage('session') },
+      proxyBase,
+      highlighter: createDomHighlighter(document),
+      onState: (next) => setState({ ...next }),
+      onBlockChange: (block) => {
+        if (block) scrollBlockIntoView(block);
+      },
+      onNavigate: (href) => {
+        void Promise.resolve(navigateRef.current(href)).catch(() => {
+          window.location.href = href;
+        });
+      },
+    });
+    setController(instance);
+    setState({ ...instance.getState() });
+    if (pendingPageRef.current) applyPage(instance, pendingPageRef.current);
+    return () => {
+      instance.dispose();
+      setController(null);
+    };
+  }, [applyPage]);
+
+  const setPage = useCallback(
+    (page: SpeechPage) => {
+      // A page can register before the provider's creation effect has run
+      // (child effects run before parent effects); keep it for that moment.
+      pendingPageRef.current = page;
+      if (controller) applyPage(controller, page);
+    },
+    [controller, applyPage]
+  );
+
+  const actions = useMemo<SpeechActions>(
+    () => ({
+      play: (index = 0) => {
+        void controller?.play(index);
+      },
+      toggle: () => controller?.toggle(),
+      pause: () => controller?.pause(),
+      resume: () => controller?.resume(),
+      stop: () => controller?.stop(),
+      nextBlock: () => controller?.nextBlock(),
+      previousBlock: () => controller?.previousBlock(),
+      continueReading: () => controller?.continueReading(),
+      dismissError: () => controller?.dismissError(),
+      setEngine: (kind) => controller?.setEngine(kind),
+      setBrowserVoice: (uri) => controller?.setBrowserVoice(uri),
+      setRate: (rate) => controller?.setRate(rate),
+      setAutoNext: (enabled) => controller?.setAutoNext(enabled),
+      setMossKey: (key, remember) => controller?.setMossKey(key, remember),
+      forgetMossKey: () => controller?.forgetMossKey(),
+      setMossModel: (model) => controller?.setMossModel(model),
+      setMossVoice: (voiceId) => controller?.setMossVoice(voiceId),
+      setMossVoiceFilter: (filter) => controller?.setMossVoiceFilter(filter),
+      loadMossVoices: (reset = true) =>
+        controller ? controller.loadMossVoices(reset) : Promise.resolve(),
+      loadMoreMossVoices: () => (controller ? controller.loadMoreMossVoices() : Promise.resolve()),
+      clearMossCache: () => (controller ? controller.clearMossCache() : Promise.resolve()),
+    }),
+    [controller]
+  );
+
+  const value = useMemo<SpeechContextValue>(
+    () => ({ state, blocks, setPage, ...actions }),
+    [state, blocks, setPage, actions]
+  );
+
+  return <SpeechContext.Provider value={value}>{children}</SpeechContext.Provider>;
+}
+
+export function useSpeech(): SpeechContextValue {
+  const value = useContext(SpeechContext);
+  if (!value) throw new Error('useSpeech must be used inside SpeechProvider');
+  return value;
+}

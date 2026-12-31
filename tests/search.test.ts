@@ -10,7 +10,14 @@ import {
   validateDateRange,
 } from '../src/lib/search.ts';
 import { isValidIsoDate, normalizeSearchDate } from '../src/lib/dates.ts';
-import { getSearchEntries } from '../src/lib/archive.ts';
+import { readFileSync } from 'node:fs';
+import type { SearchEntry } from '../src/lib/types.ts';
+
+function getSearchEntries(): SearchEntry[] {
+  return JSON.parse(
+    readFileSync(new URL('../public/data/search-index.json', import.meta.url), 'utf8')
+  ) as SearchEntry[];
+}
 
 const sampleEntries = [
   {
@@ -228,7 +235,7 @@ test('validateDateRange rejects invalid and reversed ranges', () => {
 });
 
 test('archive search baseline preserves match sets and normalized date coverage', () => {
-  const entries = getSearchEntries('/');
+  const entries = getSearchEntries();
   assert.equal(entries.filter((entry) => entry.dateIso).length, 1569);
   assert.equal(entries.find((entry) => entry.slug === 'intro')?.dateIso, undefined);
   assert.equal(

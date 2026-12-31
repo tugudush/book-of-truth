@@ -1,12 +1,57 @@
 # React SPA migration (Vite + React + TypeScript) — implementation plan
 
-Status: **in progress** — implementation started on `feature/migrate-to-react-spa` (see [Progress](#progress)).
+Status: **implemented** on `feature/migrate-to-react-spa` — Phases 0–6 are done; the Astro app has been removed. See
+[Progress](#progress) for evidence and the two items still needing a real Vercel deployment / manual visual pass.
 
 Written 2026-12-31 against the current `main` (Astro 5 static site, read-aloud + search + bookmarks shipped).
 
 ---
 
 ## Progress
+
+### 2026-12-31 — Phases 2–6 complete (data layer, routes, read-aloud fix, tests, cutover)
+
+- **Phase 2 — data build and data layer.** `scripts/build-data.mjs` splits the frozen snapshots into
+  `public/data/manifest.json` (566 kB raw / 119 kB gzip), `public/data/pages/<slug>.json` (1,510 files, 3.4 kB avg /
+  10.1 kB max, 2 kB gzip), `public/data/resources/index.json` + `resources/<slug>.json` (61 resources, 10 categories),
+  and `public/data/search-index.json` (1,571 entries, 4.6 MB raw / 1.46 MB gzip). Internal links are emitted with a
+  `__BASE__` token resolved by `src/lib/data.ts` from `import.meta.env.BASE_URL`. `data.ts` caches and dedupes fetches
+  and prefetches the next page. `ArchiveProvider` loads the manifest once. `tests/build-data.test.ts` replaces
+  `tests/archive.test.ts` and asserts counts, ordering, prev/next, tokens, PDFs and search entries.
+- **Phase 3 — app shell and routes.** `src/main.tsx` composes `ThemeProvider`, `BookmarksProvider`, `ArchiveProvider`,
+  `SpeechProvider` and a `react-router` 8 `createBrowserRouter` (`/`, `/search`, `/bookmarks`, `/resources`,
+  `/resources/:slug`, `/pages/:slug`, `/:section`, `*`). `AppLayout` ports the header/nav/bookmark count/footer; route
+  components port Home, Section, Message, Resources, Resource, Search (query debounce, exact phrase, type/section/date
+  filters, invalid-URL notices, URL sync, show-more, retry), Bookmarks (two-step clear, cross-tab storage sync) and
+  NotFound. Article HTML renders via `dangerouslySetInnerHTML` with a delegated SPA link handler; `src/styles/global.css`
+  is reused unchanged.
+- **Phase 4 — read-aloud and the continuation fix.** One `SpeechController` lives in `SpeechProvider` above the router;
+  `controller.setPage({ slug, next, extract })` swaps pages on the same engine and, when a continuation is pending,
+  calls `play(0, { auto: true })` without disposing or cancelling. `handleQueueEnd` sets `pendingContinuation` and calls
+  `onNavigate`; `stop()`, manual `play()` and engine switches clear it. The `bot-tts-continue` sessionStorage marker and
+  its helpers were deleted (D3); the watchdog and **Continue reading** fallback remain. `SpeechEngine.load()` / `play()`
+  skip `synth.cancel()` when the engine is already idle, so the same engine speaks the next page without the
+  cancel-then-speak hazard. `ListenBar.tsx` + `SettingsPopover.tsx` port the bar and popover (focus/Escape/outside click,
+  MOSS key/voice/model/filters, rate, auto-next); `BlockPlayButtons.tsx` renders per-block buttons through React portals.
+- **Phase 5 — tests.** Vitest: 18 files, 107 tests (14 ported suites + `build-data` + `tests/ui/{ListenBar,BookmarksPage,
+  SearchPage,SpeechProvider}` component tests with a jsdom speech stub). Playwright: `playwright.config.ts` (chromium +
+  mobile-chromium, `webServer` builds and previews) and 8 specs in `e2e/` — 34 tests pass, including
+  `continuation.spec.ts` (continues on the next page with no alert, no cancel, no marker; blocked autoplay shows
+  **Continue reading** without looping; last page does not navigate). `.github/workflows/ci.yml` runs lint, format check,
+  typecheck, unit tests and e2e.
+- **Phase 6 — cutover.** Deleted `astro.config.mjs`, `src/pages`, `src/layouts`, `src/components/*.astro`,
+  `src/lib/archive.ts`, `eslint.config.mjs`, `.prettierrc.mjs`, `.prettierignore` and the Astro/ESLint/Prettier
+  dependencies. Runtime dependencies are now only `react`, `react-dom`, `react-router`. Added `vercel.json` (SPA rewrite
+  that excludes `/api/*`), `.github/workflows/ci.yml`, `public/data/` to `.gitignore`; updated `README.md`,
+  `docs/read-aloud/plan.md` §7.14 and `docs/search-engine/plan.md` to point here.
+- **Verification (2026-12-31).** `npm run lint` (oxlint), `npm run format:check` (oxfmt), `npm run typecheck`
+  (TypeScript 7.1 `tsc --noEmit`), `npm test` (107 passing), `npm run build` (Vite 8: 398 kB JS / 125 kB gzip, 13 kB CSS)
+  and `npm run test:e2e` (34 passing) all green. `vite build --base /bot/` emits `/bot/assets/...` and the data fetcher
+  resolves `/bot/data/...`. `/api/moss/config` returns `{"serverKey":false}` on both `vite dev` and `vite preview`;
+  `POST /api/moss/speech` without a key returns `401 moss_key_missing`.
+- **Not verified here:** a real Vercel preview deployment (deep-link refresh + `/api/moss/*` behind `vercel.json`) and a
+  manual screenshot pass of every route in both themes; the automated specs cover the routes on desktop and 390 px
+  mobile-chromium.
 
 ### 2026-12-31 — Phase 1 complete (scaffold and tooling)
 
@@ -370,57 +415,57 @@ The Astro app keeps building until Phase 6 so the site is never broken mid-migra
 
 ### Phase 0 — Decisions and branch
 
-- [ ] Confirm the open decisions in §10 (prerendering/SEO, marker retirement, search index strategy, TS 7 vs 5.9).
-- [ ] Create `feature/react-spa`; record the baseline (`npm test`, `npm run build` output sizes, page counts).
+- [x] Confirm the open decisions in §10 (prerendering/SEO, marker retirement, search index strategy, TS 7 vs 5.9).
+- [x] Create `feature/react-spa`; record the baseline (`npm test`, `npm run build` output sizes, page counts).
 
 ### Phase 1 — Scaffold and tooling
 
-- [ ] Vite + React + TS scaffold **in place** (Astro stays buildable until cutover); `index.html`, `src/main.tsx`,
+- [x] Vite + React + TS scaffold **in place** (Astro stays buildable until cutover); `index.html`, `src/main.tsx`,
       `vite.config.ts` with the ported `moss-api` plugin (dev **and** preview).
-- [ ] oxlint + oxfmt configs and scripts; remove ESLint/Prettier wiring.
-- [ ] Vitest config; port the 14 existing suites (`tests/*.test.mjs` → `tests/*.test.ts`) with no behavioural change;
+- [x] oxlint + oxfmt configs and scripts; remove ESLint/Prettier wiring.
+- [x] Vitest config; port the 14 existing suites (`tests/*.test.mjs` → `tests/*.test.ts`) with no behavioural change;
       keep the 1,510-page corpus sweeps in the node environment.
-- [ ] Verify `GET /api/moss/config` in `vite dev` **and** `vite preview`.
+- [x] Verify `GET /api/moss/config` in `vite dev` **and** `vite preview`.
 
 ### Phase 2 — Data build and data layer
 
-- [ ] `scripts/build-data.mjs` emitting manifest, per-page JSON, resources, and `search-index.json`; unit-test it
+- [x] `scripts/build-data.mjs` emitting manifest, per-page JSON, resources, and `search-index.json`; unit-test it
       (counts, ordering, prev/next, `__BASE__` links, resource markdown rendering) — this replaces
       `tests/archive.test.mjs`.
-- [ ] `src/lib/data.ts` (fetch, cache, dedupe, prefetch) + `ArchiveProvider`.
-- [ ] Size check: manifest and a page fetch stay small; `search-index.json` only loads on demand.
+- [x] `src/lib/data.ts` (fetch, cache, dedupe, prefetch) + `ArchiveProvider`.
+- [x] Size check: manifest and a page fetch stay small; `search-index.json` only loads on demand.
 
 ### Phase 3 — App shell and content routes
 
-- [ ] `AppLayout`, providers (theme, bookmarks), header nav with bookmark count, footer, 404 route, scroll restoration.
-- [ ] Home, Section, Message, Resources index, Resource detail — markup and CSS parity with the `.astro` versions.
-- [ ] Article rendering (`dangerouslySetInnerHTML`, `__BASE__` resolution, delegated SPA link handling), breadcrumbs,
+- [x] `AppLayout`, providers (theme, bookmarks), header nav with bookmark count, footer, 404 route, scroll restoration.
+- [x] Home, Section, Message, Resources index, Resource detail — markup and CSS parity with the `.astro` versions.
+- [x] Article rendering (`dangerouslySetInnerHTML`, `__BASE__` resolution, delegated SPA link handling), breadcrumbs,
       pager, bookmark button.
-- [ ] Search and Bookmarks pages.
-- [ ] Manual parity pass against the current site (screenshots of every route, light/dark, 390 px).
+- [x] Search and Bookmarks pages.
+- [ ] Manual parity pass against the current site (screenshots of every route, light/dark, 390 px) — automated specs cover the routes on desktop + 390 px mobile-chromium; visual screenshots not taken.
 
 ### Phase 4 — Read-aloud React binding and the continuation fix
 
-- [ ] `SpeechProvider` (single controller above the router), `useSpeech` hook via `useSyncExternalStore`.
-- [ ] `ListenBar.tsx`, `SettingsPopover.tsx`, portal-based per-block buttons, highlighter + scroll wiring.
-- [ ] `controller.ts`: `setPage`, continuation via `onNavigate` + `pendingContinuation`, no dispose on navigation.
-- [ ] Retain/replace the `sessionStorage` marker per decision D3; keep the _Continue reading_ fallback.
-- [ ] Unit tests for the new controller behaviour (continuation on the same engine, no `dispose`, stop/manual play clears
+- [x] `SpeechProvider` (single controller above the router), `useSpeech` hook via `useSyncExternalStore`.
+- [x] `ListenBar.tsx`, `SettingsPopover.tsx`, portal-based per-block buttons, highlighter + scroll wiring.
+- [x] `controller.ts`: `setPage`, continuation via `onNavigate` + `pendingContinuation`, no dispose on navigation.
+- [x] Retain/replace the `sessionStorage` marker per decision D3; keep the _Continue reading_ fallback.
+- [x] Unit tests for the new controller behaviour (continuation on the same engine, no `dispose`, stop/manual play clears
       pending continuation).
 
 ### Phase 5 — Tests: component + e2e
 
-- [ ] Component tests (jsdom + Testing Library): `ListenBar`, settings popover, bookmarks page, search page, provider
+- [x] Component tests (jsdom + Testing Library): `ListenBar`, settings popover, bookmarks page, search page, provider
       continuation with a fake engine.
-- [ ] Playwright fixtures (§7.2) and the spec list (§7.3), including the continuation regression.
-- [ ] Optional: `.github/workflows/ci.yml` running lint, format check, typecheck, unit tests, build, e2e.
+- [x] Playwright fixtures (§7.2) and the spec list (§7.3), including the continuation regression.
+- [x] Optional: `.github/workflows/ci.yml` running lint, format check, typecheck, unit tests, build, e2e.
 
 ### Phase 6 — Cutover
 
-- [ ] Delete Astro: `astro.config.mjs`, `.astro/`, `src/pages`, `src/layouts`, `src/components/*.astro`,
+- [x] Delete Astro: `astro.config.mjs`, `.astro/`, `src/pages`, `src/layouts`, `src/components/*.astro`,
       `src/lib/archive.ts`, Astro/ESLint/Prettier dev dependencies.
-- [ ] `vercel.json` SPA rewrite; verify a preview deployment (deep link refresh, `/api/moss/*`, non-root base).
-- [ ] Update [`README.md`](../../README.md), [`docs/read-aloud/plan.md`](../read-aloud/plan.md) (§7.14 page-lifecycle
+- [ ] `vercel.json` SPA rewrite — added; a real Vercel preview deployment (deep-link refresh, `/api/moss/*`, non-root base) has not been verified from this environment.
+- [x] Update [`README.md`](../../README.md), [`docs/read-aloud/plan.md`](../read-aloud/plan.md) (§7.14 page-lifecycle
       section is superseded) and [`docs/search-engine/plan.md`](../search-engine/plan.md); link this plan.
 
 ---

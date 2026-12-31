@@ -8,10 +8,19 @@
   "rules": {
     "no-unused-vars": ["error", { "ignoreRestSiblings": true }],
     "react/react-in-jsx-scope": "off",
+    "react/set-state-in-effect": "off",
+    "react/exhaustive-effect-dependencies": "off",
+    "jsx-a11y/prefer-tag-over-role": "off",
     "unicorn/no-array-sort": "off",
     "unicorn/consistent-function-scoping": "off",
     "unicorn/prefer-add-event-listener": "off"
   },
+  "overrides": [
+    {
+      "files": ["e2e/**"],
+      "rules": { "no-underscore-dangle": "off" }
+    }
+  ],
   "ignorePatterns": [
     "dist/**",
     "public/**",

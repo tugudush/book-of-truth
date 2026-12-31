@@ -2,14 +2,11 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import {
-  TTS_CONTINUE_KEY,
   TTS_ENGINE_KEY,
   TTS_MOSS_KEY,
   TTS_RATE_KEY,
   TTS_VOICE_KEY,
-  armContinuation,
   clampRate,
-  consumeContinuation,
   forgetMossKey,
   hasRememberedMossKey,
   loadMossKey,
@@ -93,18 +90,4 @@ test('MOSS key defaults to sessionStorage and is remembered only when asked', ()
   forgetMossKey(local, session);
   assert.equal(loadMossKey(local, session), null);
   assert.equal(hasRememberedMossKey(local), false);
-});
-
-test('continuation marker is one-shot, slug-scoped, and time-boxed', () => {
-  const session = createMemoryStorage();
-  armContinuation(session, 'next-page', 1000);
-  assert.equal(consumeContinuation(session, 'other-page', 1000), false);
-  assert.equal(session.getItem(TTS_CONTINUE_KEY), null);
-
-  armContinuation(session, 'next-page', 1000);
-  assert.equal(consumeContinuation(session, 'next-page', 2000), true);
-  assert.equal(consumeContinuation(session, 'next-page', 2000), false);
-
-  armContinuation(session, 'next-page', 1000);
-  assert.equal(consumeContinuation(session, 'next-page', 1000 + 60_001), false);
 });

@@ -592,6 +592,12 @@ No silent fallback: the reader opted into a network service and should learn why
 
 ### 7.14 Page lifecycle and cross-page behaviour
 
+> **Superseded by the React SPA migration** ([`docs/react-spa/plan.md`](../react-spa/plan.md) §4.5). The site is now a
+> Vite + React SPA with one long-lived `SpeechController` above the router: the `bot-tts-continue` `sessionStorage`
+> marker has been retired, and "Continue to the next message" loads the next page's blocks into the same engine
+> (`setPage`) instead of disposing and recreating it across an Astro `<ClientRouter />` swap. The watchdog and the
+> _Continue reading_ fallback are unchanged. The text below documents the Astro implementation and is kept for history.
+
 - Navigation uses Astro's `<ClientRouter />` (view transitions with `transition:animate="none"` on `<html>`), so
   internal links swap the document in place without a full reload. Bundled module scripts execute only once per
   document, so `ListenBar.astro` initializes on `astro:page-load` and tears down its controller on `astro:before-swap`

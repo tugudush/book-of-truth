@@ -1,7 +1,8 @@
 node_modules/
 dist/
-.astro/
 public/resources/
+public/data/
+playwright-report/
 test-results/
 .DS_Store
 Thumbs.db
