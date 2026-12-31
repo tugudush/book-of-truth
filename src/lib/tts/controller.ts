@@ -1,0 +1,694 @@
+import type { StorageLike } from '../bookmarks.ts';
+import { createBrowserSpeechEngine, isSpeechSupported } from './browser.ts';
+import {
+  SpeechEngine,
+  clampSpeechRate,
+  describeSpeechError,
+  type SpeechEngineOptions,
+} from './engine.ts';
+import { extractBlocks, type SpeechBlock } from './extract.ts';
+import type { Highlighter } from './highlight.ts';
+import { buildBlockSegments } from './segments.ts';
+import {
+  armContinuation,
+  consumeContinuation,
+  forgetMossKey as clearMossKey,
+  hasRememberedMossKey,
+  loadMossKey,
+  loadMossModel,
+  loadMossVoice,
+  loadSpeechSettings,
+  saveAutoNext,
+  saveEngine,
+  saveMossModel,
+  saveMossKey,
+  saveMossVoice,
+  saveRate,
+  saveVoice,
+  type SpeechStorage,
+} from './settings.ts';
+import {
+  DEFAULT_SPEECH_RATE,
+  MAX_UTTERANCE_CHARS,
+  MOSS_MAX_UTTERANCE_CHARS,
+  type SpeechEngineKind,
+  type SpeechError,
+  type SpeechErrorCode,
+  type SpeechSegment,
+  type SpeechSettings,
+  type SpeechStatus,
+} from './types.ts';
+import { pickVoice, sortVoices, type VoiceLike } from './voices.ts';
+import { createMossSpeechEngine, type MossEngineOptions } from './moss/adapter.ts';
+import { createMossAudioCache, type MossAudioCache } from './moss/cache.ts';
+import { MossTtsClient, MossTtsError, type MossClientLike, type MossVoice } from './moss/client.ts';
+import {
+  DEFAULT_MOSS_VOICE_FILTER,
+  toMossVoiceQuery,
+  type MossVoiceFilter,
+} from './moss/voiceFilters.ts';
+import { MOSS_MODELS, type MossModelKey } from './moss/settings.ts';
+import { isMossSupported } from './moss/support.ts';
+import { mossVoiceToSpeechVoice, pickMossVoice } from './moss/voices.ts';
+
+export interface SpeechControllerState {
+  supported: boolean;
+  status: SpeechStatus;
+  buffering: boolean;
+  engine: SpeechEngineKind;
+  activeBlockIndex: number | null;
+  blockCount: number;
+  rate: number;
+  autoNext: boolean;
+  error: SpeechError | null;
+  browserVoices: VoiceLike[];
+  browserVoiceUri: string | null;
+  mossKeyPresent: boolean;
+  mossRemember: boolean;
+  mossServerKey: boolean;
+  mossModel: MossModelKey;
+  mossVoiceId: string | null;
+  mossVoices: MossVoice[];
+  mossVoicesLoading: boolean;
+  mossVoicesError: string | null;
+  mossVoicesHasMore: boolean;
+  mossFilter: MossVoiceFilter;
+  continueBlocked: boolean;
+  nextHref: string | null;
+}
+
+export interface SpeechControllerOptions {
+  /** Current page slug, used to match the cross-page continuation marker. */
+  slug: string;
+  /** Next page in archive order; `null` on the last page. */
+  next: { href: string; slug: string } | null;
+  /** Extracts the page's speakable blocks from the live DOM. */
+  extract: () => SpeechBlock[];
+  storage: SpeechStorage;
+  settings?: SpeechSettings;
+  proxyBase?: string;
+  highlighter?: Highlighter;
+  browserSupported?: () => boolean;
+  createBrowserEngine?: (options: Omit<SpeechEngineOptions, 'synth'>) => SpeechEngine;
+  createMossEngine?: (options: MossEngineOptions) => SpeechEngine;
+  client?: MossClientLike;
+  cache?: MossAudioCache;
+  readBrowserVoices?: () => VoiceLike[];
+  subscribeVoicesChanged?: (cb: () => void) => () => void;
+  onState?: (state: SpeechControllerState) => void;
+  onBlockChange?: (block: SpeechBlock | null) => void;
+  onNavigate?: (href: string) => void;
+  now?: () => number;
+  autoStartTimeoutMs?: number;
+}
+
+const DEFAULT_AUTO_START_TIMEOUT_MS = 2500;
+
+const NOOP_HIGHLIGHTER: Highlighter = {
+  show() {},
+  clear() {},
+  dispose() {},
+};
+
+function defaultReadBrowserVoices(): VoiceLike[] {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
+  return Array.from(window.speechSynthesis.getVoices()).map((voice) => ({
+    voiceURI: voice.voiceURI,
+    name: voice.name,
+    lang: voice.lang,
+    localService: voice.localService,
+    default: voice.default,
+  }));
+}
+
+function defaultSubscribeVoicesChanged(cb: () => void): () => void {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return () => {};
+  const synth = window.speechSynthesis;
+  const handler = () => cb();
+  if (typeof synth.addEventListener === 'function') {
+    synth.addEventListener('voiceschanged', handler);
+  } else {
+    synth.onvoiceschanged = handler;
+  }
+  const timer = setTimeout(handler, 250);
+  return () => {
+    clearTimeout(timer);
+    if (typeof synth.removeEventListener === 'function') {
+      synth.removeEventListener('voiceschanged', handler);
+    } else if (synth.onvoiceschanged === handler) {
+      synth.onvoiceschanged = null;
+    }
+  };
+}
+
+function errorAction(code: SpeechErrorCode): SpeechError['action'] {
+  if (
+    code === 'moss-key-missing' ||
+    code === 'moss-unauthorized' ||
+    code === 'moss-voice-not-found'
+  ) {
+    return 'open-settings';
+  }
+  if (
+    code === 'network' ||
+    code === 'moss-invalid-response' ||
+    code === 'moss-unavailable' ||
+    code === 'moss-rate-limited'
+  ) {
+    return 'use-browser-voice';
+  }
+  return undefined;
+}
+
+function extractFromDom(roots: readonly Element[]): SpeechBlock[] {
+  return extractBlocks(roots as unknown as Parameters<typeof extractBlocks>[0]);
+}
+
+export { extractFromDom };
+
+export class SpeechController {
+  private readonly options: SpeechControllerOptions;
+  private readonly local: StorageLike | null;
+  private readonly session: StorageLike | null;
+  private readonly highlighter: Highlighter;
+  private state: SpeechControllerState;
+  private blocks: SpeechBlock[] | null = null;
+  private engine: SpeechEngine | null = null;
+  private engineKind: SpeechEngineKind | null = null;
+  private client: MossClientLike | null = null;
+  private cache: MossAudioCache | null = null;
+  private mossConfigLoaded = false;
+  private mossNextCursor: string | null = null;
+  private latchedMossVoiceId: string | null = null;
+  private autoAttempt = false;
+  private started = false;
+  private autoWatchdog: ReturnType<typeof setTimeout> | null = null;
+  private unsubscribeVoices: (() => void) | null = null;
+  private disposed = false;
+
+  constructor(options: SpeechControllerOptions) {
+    this.options = options;
+    this.local = options.storage.local;
+    this.session = options.storage.session;
+    this.highlighter = options.highlighter ?? NOOP_HIGHLIGHTER;
+    const settings = options.settings ?? loadSpeechSettings(this.local);
+    const browserSupported = options.browserSupported ?? isSpeechSupported;
+    const supported = browserSupported() || isMossSupported();
+    this.state = {
+      supported,
+      status: 'idle',
+      buffering: false,
+      engine: settings.engine,
+      activeBlockIndex: null,
+      blockCount: 0,
+      rate: settings.rate,
+      autoNext: settings.autoNext,
+      error: null,
+      browserVoices: [],
+      browserVoiceUri: settings.voiceUri,
+      mossKeyPresent: false,
+      mossRemember: false,
+      mossServerKey: false,
+      mossModel: loadMossModel(this.local),
+      mossVoiceId: loadMossVoice(this.local),
+      mossVoices: [],
+      mossVoicesLoading: false,
+      mossVoicesError: null,
+      mossVoicesHasMore: false,
+      mossFilter: { ...DEFAULT_MOSS_VOICE_FILTER },
+      continueBlocked: false,
+      nextHref: options.next?.href ?? null,
+    };
+    const key = loadMossKey(this.local, this.session);
+    this.state.mossKeyPresent = key !== null;
+    this.state.mossRemember = hasRememberedMossKey(this.local);
+    this.refreshBrowserVoices();
+    const subscribe = options.subscribeVoicesChanged ?? defaultSubscribeVoicesChanged;
+    this.unsubscribeVoices = subscribe(() => this.refreshBrowserVoices());
+    if (this.state.engine === 'moss') void this.fetchMossConfig();
+    this.maybeContinue();
+  }
+
+  getState(): SpeechControllerState {
+    return this.state;
+  }
+
+  private now(): number {
+    return this.options.now ? this.options.now() : Date.now();
+  }
+
+  private emit(): void {
+    this.options.onState?.(this.state);
+  }
+
+  private setError(error: SpeechError): void {
+    this.state.error = { ...error, action: error.action ?? errorAction(error.code) };
+    this.emit();
+  }
+
+  private errorFor(code: SpeechErrorCode): SpeechError {
+    return { code, message: describeSpeechError(code) };
+  }
+
+  private refreshBrowserVoices(): void {
+    const read = this.options.readBrowserVoices ?? defaultReadBrowserVoices;
+    try {
+      this.state.browserVoices = sortVoices(read());
+    } catch {
+      this.state.browserVoices = [];
+    }
+    this.emit();
+  }
+
+  private getClient(): MossClientLike {
+    if (!this.client) {
+      this.client = this.options.client ?? new MossTtsClient({ baseUrl: this.options.proxyBase });
+    }
+    return this.client;
+  }
+
+  private getCache(): MossAudioCache {
+    if (!this.cache) {
+      this.cache = this.options.cache ?? createMossAudioCache();
+    }
+    return this.cache;
+  }
+
+  private async fetchMossConfig(): Promise<void> {
+    try {
+      const config = await this.getClient().fetchConfig();
+      this.mossConfigLoaded = true;
+      if (this.state.mossServerKey !== config.serverKey) {
+        this.state.mossServerKey = config.serverKey;
+        this.emit();
+      }
+    } catch {
+      // Proxy unreachable; MOSS stays unavailable and the browser engine still works.
+    }
+  }
+
+  private async ensureMossReady(): Promise<boolean> {
+    const key = loadMossKey(this.local, this.session);
+    if (key) {
+      this.state.mossKeyPresent = true;
+      this.getClient().setApiKey(key);
+      return true;
+    }
+    this.state.mossKeyPresent = false;
+    if (!this.mossConfigLoaded) await this.fetchMossConfig();
+    if (this.state.mossServerKey) {
+      this.getClient().setApiKey(null);
+      return true;
+    }
+    this.setError(this.errorFor('moss-key-missing'));
+    return false;
+  }
+
+  private resolveMossVoice(): MossVoice | null {
+    const picked = pickMossVoice(
+      this.state.mossVoices,
+      this.state.mossVoiceId ?? this.latchedMossVoiceId
+    );
+    if (picked) {
+      if (!this.state.mossVoiceId) this.latchedMossVoiceId = picked.id;
+      return picked;
+    }
+    if (this.state.mossVoiceId) {
+      return {
+        id: this.state.mossVoiceId,
+        name: this.state.mossVoiceId,
+        language: 'en-US',
+        tags: [],
+        voiceTags: [],
+      };
+    }
+    return null;
+  }
+
+  private ensureBlocks(): SpeechBlock[] {
+    if (!this.blocks) {
+      this.blocks = this.options.extract();
+      this.state.blockCount = this.blocks.length;
+    }
+    return this.blocks;
+  }
+
+  private ensureEngine(): SpeechEngine {
+    if (this.engine && this.engineKind === this.state.engine) return this.engine;
+    this.disposeEngine();
+    const callbacks = {
+      onStatusChange: this.handleStatus,
+      onSegmentChange: this.handleSegment,
+      onQueueEnd: this.handleQueueEnd,
+      onError: this.handleError,
+      onBufferingChange: this.handleBuffering,
+      onStarted: this.handleStarted,
+    };
+    if (this.state.engine === 'moss') {
+      const voice = this.resolveMossVoice();
+      const client = this.getClient();
+      client.setApiKey(loadMossKey(this.local, this.session));
+      const factory =
+        this.options.createMossEngine ??
+        ((options: MossEngineOptions) => createMossSpeechEngine(options).engine);
+      this.engine = factory({
+        client,
+        cache: this.getCache(),
+        model: MOSS_MODELS[this.state.mossModel],
+        defaultVoiceId: voice?.id ?? '',
+        voice: voice ? mossVoiceToSpeechVoice(voice) : null,
+        rate: this.state.rate,
+        ...callbacks,
+      });
+      this.engineKind = 'moss';
+    } else {
+      const voice = pickVoice(this.state.browserVoices, this.state.browserVoiceUri);
+      const factory = this.options.createBrowserEngine ?? createBrowserSpeechEngine;
+      this.engine = factory({ voice, rate: this.state.rate, ...callbacks });
+      this.engineKind = 'browser';
+    }
+    return this.engine;
+  }
+
+  private disposeEngine(): void {
+    if (this.engine) {
+      this.engine.dispose();
+      this.engine = null;
+    }
+    this.engineKind = null;
+  }
+
+  private clearAutoWatchdog(): void {
+    if (this.autoWatchdog !== null) {
+      clearTimeout(this.autoWatchdog);
+      this.autoWatchdog = null;
+    }
+  }
+
+  private startAutoWatchdog(): void {
+    this.clearAutoWatchdog();
+    const timeout = this.options.autoStartTimeoutMs ?? DEFAULT_AUTO_START_TIMEOUT_MS;
+    this.autoWatchdog = setTimeout(() => {
+      this.autoWatchdog = null;
+      if (!this.autoAttempt || this.started) return;
+      this.autoAttempt = false;
+      this.engine?.stop();
+      this.state.continueBlocked = true;
+      this.emit();
+    }, timeout);
+  }
+
+  private maybeContinue(): void {
+    if (!consumeContinuation(this.session, this.options.slug, this.now())) return;
+    void this.play(0, { auto: true });
+  }
+
+  async play(startBlock = 0, options: { auto?: boolean } = {}): Promise<void> {
+    if (this.disposed || !this.state.supported) return;
+    if (!options.auto) this.state.continueBlocked = false;
+    if (this.state.engine === 'moss') {
+      const ready = await this.ensureMossReady();
+      if (!ready) return;
+      if (!this.resolveMossVoice()) {
+        await this.loadMossVoices(true);
+        if (!this.resolveMossVoice()) {
+          this.setError(this.errorFor('moss-voice-not-found'));
+          return;
+        }
+      }
+    }
+    if (this.state.error) this.state.error = null;
+    const blocks = this.ensureBlocks();
+    const maxChars = this.state.engine === 'moss' ? MOSS_MAX_UTTERANCE_CHARS : MAX_UTTERANCE_CHARS;
+    const segments = buildBlockSegments(blocks, maxChars);
+    if (segments.length === 0) return;
+    const engine = this.ensureEngine();
+    engine.load(segments);
+    let index = segments.findIndex(
+      (segment) => segment.blockIndex === startBlock && segment.isStart
+    );
+    if (index === -1) index = segments.findIndex((segment) => segment.blockIndex === startBlock);
+    if (index === -1) index = 0;
+    this.autoAttempt = options.auto === true;
+    this.started = false;
+    engine.play(index);
+    if (this.autoAttempt) this.startAutoWatchdog();
+    this.emit();
+  }
+
+  toggle(): void {
+    if (this.state.status === 'playing') {
+      this.pause();
+    } else if (this.state.status === 'paused') {
+      this.resume();
+    } else {
+      void this.play(0);
+    }
+  }
+
+  pause(): void {
+    this.engine?.pause();
+  }
+
+  resume(): void {
+    if (this.state.status !== 'paused') return;
+    this.engine?.resume();
+  }
+
+  stop(): void {
+    this.clearAutoWatchdog();
+    this.autoAttempt = false;
+    this.state.continueBlocked = false;
+    this.engine?.stop();
+    this.emit();
+  }
+
+  nextBlock(): void {
+    this.engine?.nextBlock();
+  }
+
+  previousBlock(): void {
+    this.engine?.previousBlock();
+  }
+
+  continueReading(): void {
+    this.state.continueBlocked = false;
+    void this.play(0);
+  }
+
+  setEngine(kind: SpeechEngineKind): void {
+    if (kind === this.state.engine) return;
+    const wasPlaying = this.state.status === 'playing';
+    const block = this.state.activeBlockIndex ?? 0;
+    this.clearAutoWatchdog();
+    this.autoAttempt = false;
+    this.disposeEngine();
+    this.state.engine = kind;
+    this.state.status = 'idle';
+    this.state.activeBlockIndex = null;
+    this.state.buffering = false;
+    this.state.error = null;
+    this.highlighter.clear();
+    this.options.onBlockChange?.(null);
+    saveEngine(this.local, kind);
+    if (kind === 'moss') void this.fetchMossConfig();
+    this.emit();
+    if (wasPlaying) void this.play(block);
+  }
+
+  setBrowserVoice(uri: string | null): void {
+    this.state.browserVoiceUri = uri && uri.trim().length > 0 ? uri : null;
+    saveVoice(this.local, this.state.browserVoiceUri);
+    if (this.engine && this.engineKind === 'browser') {
+      this.engine.setVoice(pickVoice(this.state.browserVoices, this.state.browserVoiceUri));
+    }
+    this.emit();
+  }
+
+  setRate(rate: number): void {
+    const next = clampSpeechRate(rate);
+    this.state.rate = next;
+    saveRate(this.local, next);
+    this.engine?.setRate(next);
+    this.emit();
+  }
+
+  setAutoNext(enabled: boolean): void {
+    this.state.autoNext = enabled;
+    saveAutoNext(this.local, enabled);
+    this.emit();
+  }
+
+  setMossKey(key: string | null, remember: boolean): void {
+    saveMossKey(this.local, this.session, key, remember);
+    const trimmed = key && key.trim().length > 0 ? key.trim() : null;
+    this.state.mossKeyPresent = trimmed !== null;
+    this.state.mossRemember = remember && trimmed !== null;
+    this.state.mossVoices = [];
+    this.state.mossVoicesError = null;
+    this.state.mossVoicesHasMore = false;
+    this.mossNextCursor = null;
+    this.latchedMossVoiceId = null;
+    this.mossConfigLoaded = false;
+    this.getClient().setApiKey(trimmed);
+    this.rebuildMossEngineIfNeeded();
+    this.emit();
+  }
+
+  forgetMossKey(): void {
+    clearMossKey(this.local, this.session);
+    this.setMossKey(null, false);
+  }
+
+  setMossModel(model: MossModelKey): void {
+    this.state.mossModel = model;
+    saveMossModel(this.local, model);
+    this.rebuildMossEngineIfNeeded();
+    this.emit();
+  }
+
+  setMossVoice(voiceId: string | null): void {
+    const next = voiceId && voiceId.trim().length > 0 ? voiceId.trim() : null;
+    this.state.mossVoiceId = next;
+    saveMossVoice(this.local, next);
+    if (this.engine && this.engineKind === 'moss') {
+      const voice = this.resolveMossVoice();
+      this.engine.setVoice(voice ? mossVoiceToSpeechVoice(voice) : null);
+    }
+    this.emit();
+  }
+
+  private rebuildMossEngineIfNeeded(): void {
+    if (this.state.engine !== 'moss' || !this.engine) return;
+    const wasPlaying = this.state.status === 'playing';
+    const block = this.state.activeBlockIndex ?? 0;
+    this.disposeEngine();
+    this.state.status = 'idle';
+    this.state.activeBlockIndex = null;
+    this.state.buffering = false;
+    this.highlighter.clear();
+    this.options.onBlockChange?.(null);
+    if (wasPlaying) void this.play(block);
+  }
+
+  setMossVoiceFilter(filter: MossVoiceFilter): void {
+    this.state.mossFilter = { ...filter };
+    this.emit();
+    void this.loadMossVoices(true);
+  }
+
+  async loadMossVoices(reset = true): Promise<void> {
+    if (this.state.mossVoicesLoading) return;
+    const ready = await this.ensureMossReady();
+    if (!ready) return;
+    this.state.mossVoicesLoading = true;
+    this.state.mossVoicesError = null;
+    this.emit();
+    try {
+      const query = toMossVoiceQuery(this.state.mossFilter, reset ? null : this.mossNextCursor);
+      const list = await this.getClient().listVoices(query);
+      this.state.mossVoices = reset ? list.voices : [...this.state.mossVoices, ...list.voices];
+      this.state.mossVoicesHasMore = list.hasMore;
+      this.mossNextCursor = list.nextCursor;
+      if (!this.latchedMossVoiceId && this.state.mossVoices.length > 0) {
+        this.latchedMossVoiceId = this.state.mossVoices[0].id;
+      }
+    } catch (error) {
+      this.state.mossVoicesError =
+        error instanceof MossTtsError
+          ? describeSpeechError(error.code)
+          : 'Could not load MOSS voices.';
+    } finally {
+      this.state.mossVoicesLoading = false;
+      this.emit();
+    }
+  }
+
+  loadMoreMossVoices(): Promise<void> {
+    return this.loadMossVoices(false);
+  }
+
+  async clearMossCache(): Promise<void> {
+    await this.getCache().clear();
+  }
+
+  dismissError(): void {
+    this.state.error = null;
+    this.emit();
+  }
+
+  private handleStatus = (status: SpeechStatus): void => {
+    this.state.status = status;
+    if (status === 'idle') {
+      this.highlighter.clear();
+      this.state.activeBlockIndex = null;
+      this.options.onBlockChange?.(null);
+    }
+    this.emit();
+  };
+
+  private handleSegment = (segment: SpeechSegment | null): void => {
+    if (!segment) {
+      this.state.activeBlockIndex = null;
+      this.highlighter.clear();
+      this.options.onBlockChange?.(null);
+      this.emit();
+      return;
+    }
+    this.state.activeBlockIndex = segment.blockIndex;
+    const block = this.blocks?.[segment.blockIndex] ?? null;
+    if (block) this.highlighter.show(block);
+    this.options.onBlockChange?.(block);
+    this.emit();
+  };
+
+  private handleQueueEnd = (): void => {
+    this.clearAutoWatchdog();
+    if (this.state.autoNext && this.options.next) {
+      const { href, slug } = this.options.next;
+      armContinuation(this.session, slug, this.now());
+      this.options.onNavigate?.(href);
+    }
+    this.emit();
+  };
+
+  private handleError = (error: SpeechError): void => {
+    if (this.autoAttempt) {
+      this.autoAttempt = false;
+      this.clearAutoWatchdog();
+      this.state.continueBlocked = true;
+      this.emit();
+      return;
+    }
+    this.setError(error);
+  };
+
+  private handleBuffering = (buffering: boolean): void => {
+    this.state.buffering = buffering;
+    this.emit();
+  };
+
+  private handleStarted = (): void => {
+    this.started = true;
+    if (this.autoAttempt) {
+      this.autoAttempt = false;
+      this.clearAutoWatchdog();
+    }
+  };
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.clearAutoWatchdog();
+    this.disposeEngine();
+    this.highlighter.dispose();
+    this.unsubscribeVoices?.();
+    this.unsubscribeVoices = null;
+  }
+}
+
+export function createSpeechController(options: SpeechControllerOptions): SpeechController {
+  return new SpeechController(options);
+}
+
+export const DEFAULT_RATE = DEFAULT_SPEECH_RATE;
