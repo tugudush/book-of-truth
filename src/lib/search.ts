@@ -1,3 +1,4 @@
+import { isValidIsoDate } from './dates.ts';
 import type { SearchEntry } from './types.ts';
 
 export interface SearchOptions {
@@ -14,7 +15,18 @@ export interface SearchSnippet {
   matched: boolean;
 }
 
+export interface SearchFilters {
+  kind?: 'all' | SearchEntry['kind'];
+  section?: string;
+  from?: string;
+  to?: string;
+}
+
 const QUOTED_OR_WORD_RE = /"([^"]+)"|(\S+)/g;
+const TITLE_TERM_BONUS = 10;
+const TITLE_PHRASE_BONUS = 50;
+const METADATA_TERM_BONUS = 2;
+const BODY_TERM_BONUS = 1;
 
 export function normalizeQuery(rawQuery: string): string {
   return rawQuery.trim().replace(/\s+/g, ' ');
@@ -40,35 +52,89 @@ export function parseSearchTerms(rawQuery: string, exactPhrase = false): string[
   return terms;
 }
 
+function titlePhrases(rawQuery: string, terms: string[], exactPhrase: boolean): string[] {
+  const normalized = normalizeQuery(rawQuery).toLowerCase();
+  if (!normalized) return [];
+
+  const phrases = new Set<string>();
+  if (exactPhrase) {
+    phrases.add(normalized);
+  } else {
+    const unquoted = normalized.replace(/"/g, '').replace(/\s+/g, ' ');
+    if (unquoted) phrases.add(unquoted);
+    for (const term of terms) {
+      if (term.includes(' ')) phrases.add(term);
+    }
+  }
+  return Array.from(phrases);
+}
+
 export function searchEntries(
   entries: SearchEntry[],
   rawQuery: string,
   options: SearchOptions = {}
 ): { terms: string[]; hits: SearchHit[] } {
-  const terms = parseSearchTerms(rawQuery, Boolean(options.exactPhrase));
+  const exactPhrase = Boolean(options.exactPhrase);
+  const terms = parseSearchTerms(rawQuery, exactPhrase);
   if (terms.length === 0) {
     return { terms, hits: [] };
   }
 
-  const hits: SearchHit[] = [];
-  for (const entry of entries) {
-    const fields = [entry.title, entry.date, entry.section, entry.text].map((field) =>
-      field.toLowerCase()
-    );
+  const phrases = titlePhrases(rawQuery, terms, exactPhrase);
+  const ranked: Array<{ hit: SearchHit; order: number }> = [];
+  for (let order = 0; order < entries.length; order++) {
+    const entry = entries[order];
+    const lowerTitle = entry.title.toLowerCase();
+    const lowerDate = entry.date.toLowerCase();
+    const lowerSection = entry.section.toLowerCase();
+    const lowerText = entry.text.toLowerCase();
+    const fields = [lowerTitle, lowerDate, lowerSection, lowerText];
     if (!terms.every((term) => fields.some((field) => field.includes(term)))) {
       continue;
     }
 
-    const lowerTitle = fields[0];
     let score = 0;
     for (const term of terms) {
-      if (lowerTitle.includes(term)) score += 10;
+      if (lowerTitle.includes(term)) score += TITLE_TERM_BONUS;
+      else if (lowerDate.includes(term) || lowerSection.includes(term)) {
+        score += METADATA_TERM_BONUS;
+      } else {
+        score += BODY_TERM_BONUS;
+      }
     }
-    hits.push({ entry, score });
+    for (const phrase of phrases) {
+      if (lowerTitle.includes(phrase)) score += TITLE_PHRASE_BONUS;
+    }
+    ranked.push({ hit: { entry, score }, order });
   }
 
-  hits.sort((a, b) => b.score - a.score);
-  return { terms, hits };
+  ranked.sort((a, b) => b.hit.score - a.hit.score || a.order - b.order);
+  return { terms, hits: ranked.map(({ hit }) => hit) };
+}
+
+export function validateDateRange(from = '', to = ''): string | null {
+  if (from && !isValidIsoDate(from)) return 'Start date is not a valid date.';
+  if (to && !isValidIsoDate(to)) return 'End date is not a valid date.';
+  if (from && to && from > to) return 'Start date must be on or before end date.';
+  return null;
+}
+
+export function filterSearchHits(hits: SearchHit[], filters: SearchFilters = {}): SearchHit[] {
+  const kind = filters.kind && filters.kind !== 'all' ? filters.kind : null;
+  const section = filters.section?.trim() || '';
+  const from = filters.from?.trim() || '';
+  const to = filters.to?.trim() || '';
+
+  return hits.filter(({ entry }) => {
+    if (kind && entry.kind !== kind) return false;
+    if (section && entry.section !== section) return false;
+    if (from || to) {
+      if (!entry.dateIso) return false;
+      if (from && entry.dateIso < from) return false;
+      if (to && entry.dateIso > to) return false;
+    }
+    return true;
+  });
 }
 
 export function buildSnippet(
@@ -79,11 +145,14 @@ export function buildSnippet(
 ): SearchSnippet {
   const lower = text.toLowerCase();
   let pos = -1;
+  let bestLength = -1;
   for (const term of terms) {
     if (!term) continue;
     const index = lower.indexOf(term);
-    if (index >= 0 && (pos === -1 || index < pos)) {
+    if (index < 0) continue;
+    if (term.length > bestLength || (term.length === bestLength && (pos === -1 || index < pos))) {
       pos = index;
+      bestLength = term.length;
     }
   }
 

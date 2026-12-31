@@ -95,6 +95,7 @@ export interface SearchEntry {
   href: string;
   title: string;
   date: string;
+  dateIso?: string;
   section: string;
   text: string;
   download?: string;
