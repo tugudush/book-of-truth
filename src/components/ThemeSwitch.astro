@@ -111,6 +111,7 @@
   }
 
   apply(getPref());
+  document.addEventListener('astro:after-swap', () => apply(getPref()));
 
   document.addEventListener('click', (event) => {
     const target =

@@ -21,7 +21,6 @@ export const MOSS_API_KEYS_URL = 'https://platform.moss.cn/en/app/api-keys';
 export const MOSS_USAGE_URL = 'https://platform.moss.cn/en/app/usage';
 
 export const MOSS_MAX_CONCURRENT = 2;
-export const MOSS_PREFETCH_COUNT = 2;
 export const MOSS_REQUEST_TIMEOUT_MS = 30_000;
 export const MOSS_RETRY_DELAY_MS = 600;
 

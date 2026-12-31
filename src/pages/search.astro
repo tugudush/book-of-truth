@@ -88,42 +88,64 @@ const indexUrl = withBase('search-index.json', base);
   const BATCH_SIZE = 50;
   const DEBOUNCE_MS = 150;
 
-  const input = document.getElementById('q') as HTMLInputElement | null;
-  const exactToggle = document.getElementById('exact') as HTMLInputElement | null;
-  const typeSelect = document.getElementById('type') as HTMLSelectElement | null;
-  const sectionSelect = document.getElementById('section') as HTMLSelectElement | null;
-  const fromInput = document.getElementById('from') as HTMLInputElement | null;
-  const toInput = document.getElementById('to') as HTMLInputElement | null;
-  const resetButton = document.getElementById('reset-filters') as HTMLButtonElement | null;
-  const resultsEl = document.getElementById('results');
-  const statusEl = document.getElementById('status');
-  const filterErrorEl = document.getElementById('filter-error');
-  const searchErrorEl = document.getElementById('search-error');
-  const retryButton = document.getElementById('retry') as HTMLButtonElement | null;
-  const showMoreButton = document.getElementById('show-more') as HTMLButtonElement | null;
+  let teardownSearch: (() => void) | null = null;
+  let activeInput: HTMLInputElement | null = null;
 
-  if (
-    input &&
-    exactToggle &&
-    typeSelect &&
-    sectionSelect &&
-    fromInput &&
-    toInput &&
-    resetButton &&
-    resultsEl &&
-    statusEl &&
-    filterErrorEl &&
-    searchErrorEl &&
-    retryButton &&
-    showMoreButton
-  ) {
+  function initSearchPage(): void {
+    const input = document.getElementById('q') as HTMLInputElement | null;
+    if (input && input === activeInput && teardownSearch) return;
+    teardownSearch?.();
+    teardownSearch = null;
+    activeInput = input;
+    if (!input) return;
+
+    const exactToggle = document.getElementById('exact') as HTMLInputElement | null;
+    const typeSelect = document.getElementById('type') as HTMLSelectElement | null;
+    const sectionSelect = document.getElementById('section') as HTMLSelectElement | null;
+    const fromInput = document.getElementById('from') as HTMLInputElement | null;
+    const toInput = document.getElementById('to') as HTMLInputElement | null;
+    const resetButton = document.getElementById('reset-filters') as HTMLButtonElement | null;
+    const resultsEl = document.getElementById('results');
+    const statusEl = document.getElementById('status');
+    const filterErrorEl = document.getElementById('filter-error');
+    const searchErrorEl = document.getElementById('search-error');
+    const retryButton = document.getElementById('retry') as HTMLButtonElement | null;
+    const showMoreButton = document.getElementById('show-more') as HTMLButtonElement | null;
+
+    if (!(
+      input &&
+      exactToggle &&
+      typeSelect &&
+      sectionSelect &&
+      fromInput &&
+      toInput &&
+      resetButton &&
+      resultsEl &&
+      statusEl &&
+      filterErrorEl &&
+      searchErrorEl &&
+      retryButton &&
+      showMoreButton
+    )) {
+      return;
+    }
+
+    const abort = new AbortController();
+    let debounceTimer: number | undefined;
+    teardownSearch = () => {
+      abort.abort();
+      if (debounceTimer !== undefined) {
+        window.clearTimeout(debounceTimer);
+        debounceTimer = undefined;
+      }
+    };
+
     let data: SearchEntry[] = [];
     let loaded = false;
     let allSections: string[] = [];
     let currentHits: SearchHit[] = [];
     let currentTerms: string[] = [];
     let visibleCount = 0;
-    let debounceTimer: number | undefined;
     let filterNotice: string | null = null;
 
     const params = new URLSearchParams(window.location.search);
@@ -175,7 +197,7 @@ const indexUrl = withBase('search-index.json', base);
       else url.searchParams.delete('from');
       if (toInput.value) url.searchParams.set('to', toInput.value);
       else url.searchParams.delete('to');
-      window.history.replaceState(null, '', url);
+      window.history.replaceState(window.history.state, '', url);
     };
 
     const populateSections = (kind: string, preferred: string): void => {
@@ -310,7 +332,7 @@ const indexUrl = withBase('search-index.json', base);
       searchErrorEl.hidden = true;
       searchErrorEl.textContent = '';
       statusEl.textContent = 'Loading search index…';
-      fetch(indexUrl)
+      fetch(indexUrl, { signal: abort.signal })
         .then((res) => {
           if (!res.ok) throw new Error(`Failed to load search index (${res.status})`);
           return res.json() as Promise<SearchEntry[]>;
@@ -336,6 +358,7 @@ const indexUrl = withBase('search-index.json', base);
           run();
         })
         .catch((err) => {
+          if (abort.signal.aborted) return;
           console.error(err);
           loaded = false;
           statusEl.textContent = 'Could not load the search index.';
@@ -378,4 +401,7 @@ const indexUrl = withBase('search-index.json', base);
     const indexUrl = input.dataset.indexUrl || '/search-index.json';
     loadIndex();
   }
+
+  initSearchPage();
+  document.addEventListener('astro:page-load', initSearchPage);
 </script>

@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { SpeechController } from '../src/lib/tts/controller.ts';
 import {
   TTS_CONTINUE_KEY,
+  TTS_ENGINE_KEY,
   TTS_MOSS_KEY,
+  TTS_MOSS_VOICE_KEY,
   TTS_RATE_KEY,
   armContinuation,
 } from '../src/lib/tts/settings.ts';
@@ -180,6 +182,42 @@ test('continuation marker attempts autoplay and falls back when speech is blocke
   assert.equal(controller.getState().status, 'playing');
   controller.continueReading();
   assert.equal(controller.getState().continueBlocked, false);
+  controller.dispose();
+});
+
+test('MOSS continuation waits for network synthesis before flagging a blocked autoplay', async () => {
+  const local = createMemoryStorage({
+    [TTS_ENGINE_KEY]: 'moss',
+    [TTS_MOSS_KEY]: 'test-key',
+    [TTS_MOSS_VOICE_KEY]: 'voice-1',
+  });
+  const session = createMemoryStorage();
+  armContinuation(session, 'page-a');
+  const { controller } = makeController({
+    local,
+    session,
+    options: {
+      autoStartTimeoutMs: undefined,
+      client: {
+        setApiKey() {},
+        async fetchConfig() {
+          return { serverKey: false };
+        },
+        async listVoices() {
+          return { voices: [], hasMore: false, nextCursor: null };
+        },
+        async synthesize() {
+          throw new Error('unused');
+        },
+      },
+    },
+  });
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  const engine = FakeEngine.instances.at(-1);
+  assert.equal(controller.getState().continueBlocked, false);
+  assert.equal(controller.getState().status, 'playing');
+  engine.error('not-allowed');
+  assert.equal(controller.getState().continueBlocked, true);
   controller.dispose();
 });
 

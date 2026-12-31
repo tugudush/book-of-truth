@@ -175,7 +175,6 @@ test('prefetch never exceeds maxConcurrent in-flight requests', async () => {
     createObjectUrl: () => 'blob:1',
     revokeObjectUrl: () => {},
     maxConcurrent: 1,
-    maxPrefetch: 2,
   });
   adapter.prefetch([createUtterance('One.'), createUtterance('Two.')]);
   await tick();
@@ -186,6 +185,33 @@ test('prefetch never exceeds maxConcurrent in-flight requests', async () => {
   await tick();
   assert.equal(pending.length, 2);
   assert.equal(pending[1].request.text, 'Two.');
+  adapter.dispose();
+});
+
+test('prefetch synthesizes every utterance in the list', async () => {
+  const client = createFakeClient();
+  const adapter = createMossSpeechAdapter({
+    client,
+    cache: createFakeCache(),
+    model: 'moss-tts-2.0-pro-preview',
+    defaultVoiceId: 'voice-1',
+    audioFactory: createAudioFactory().factory,
+    createObjectUrl: () => 'blob:1',
+    revokeObjectUrl: () => {},
+  });
+  adapter.prefetch([
+    createUtterance('One.'),
+    createUtterance('Two.'),
+    createUtterance('Three.'),
+    createUtterance('Four.'),
+  ]);
+  for (let i = 0; i < 6; i += 1) await tick();
+  assert.deepEqual(client.calls.map((call) => call.text).sort(), [
+    'Four.',
+    'One.',
+    'Three.',
+    'Two.',
+  ]);
   adapter.dispose();
 });
 

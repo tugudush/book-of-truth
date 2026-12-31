@@ -84,6 +84,7 @@ const { kind, slug, title, href, section, date } = Astro.props;
   }
 
   syncButtons();
+  document.addEventListener('astro:page-load', syncButtons);
 
   document.addEventListener('click', (event) => {
     const btn =
