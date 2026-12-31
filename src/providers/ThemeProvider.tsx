@@ -7,10 +7,11 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { APP_DATA_CLEARED_EVENT, THEME_STORAGE_KEY } from '../lib/appData.ts';
 
 export type ThemePref = 'light' | 'dark' | 'system';
 
-const THEME_KEY = 'bot-theme';
+const THEME_KEY = THEME_STORAGE_KEY;
 
 function readPref(): ThemePref {
   try {
@@ -55,6 +56,19 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     };
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  useEffect(() => {
+    const onDataCleared = (event: Event) => {
+      const categories = (event as CustomEvent<readonly string[]>).detail;
+      if (!categories || categories.includes('theme')) {
+        const next = readPref();
+        setPrefState(next);
+        applyTheme(next);
+      }
+    };
+    window.addEventListener(APP_DATA_CLEARED_EVENT, onDataCleared);
+    return () => window.removeEventListener(APP_DATA_CLEARED_EVENT, onDataCleared);
   }, []);
 
   const setPref = useCallback((next: ThemePref) => {

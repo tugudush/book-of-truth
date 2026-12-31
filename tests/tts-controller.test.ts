@@ -579,3 +579,34 @@ test('MOSS voice filter changes supersede in-flight requests and discard stale r
   assert.equal(controller.getState().mossVoicesLoading, false);
   controller.dispose();
 });
+
+test('reloadSettings applies stored preferences and cleared defaults without writing back to storage', () => {
+  const local = createMemoryStorage({
+    [TTS_ENGINE_KEY]: 'browser',
+    [TTS_RATE_KEY]: '1.8',
+    [TTS_MOSS_VOICE_KEY]: 'voice-1',
+  });
+  const session = createMemoryStorage({ [TTS_MOSS_KEY]: 'sk-session' });
+  const { controller } = makeController({ local, session });
+
+  assert.equal(controller.getState().rate, 1.8);
+  assert.equal(controller.getState().mossKeyPresent, true);
+  assert.equal(controller.getState().mossVoiceId, 'voice-1');
+
+  // Simulate Clear app data removing speech settings.
+  for (const key of [TTS_RATE_KEY, TTS_MOSS_VOICE_KEY]) local.removeItem(key);
+  session.removeItem(TTS_MOSS_KEY);
+  local.setItem(TTS_ENGINE_KEY, 'moss');
+
+  controller.reloadSettings();
+  const state = controller.getState();
+  assert.equal(state.engine, 'moss');
+  assert.equal(state.rate, 1);
+  assert.equal(state.mossKeyPresent, false);
+  assert.equal(state.mossVoiceId, null);
+  // Defaults were not written back into localStorage.
+  assert.equal(local.getItem(TTS_RATE_KEY), null);
+  assert.equal(local.getItem('bot-tts-auto-next'), null);
+  assert.equal(local.getItem(TTS_MOSS_VOICE_KEY), null);
+  controller.dispose();
+});

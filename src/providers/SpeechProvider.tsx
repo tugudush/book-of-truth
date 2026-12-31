@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useLocation, useNavigate } from 'react-router';
+import { APP_DATA_CLEARED_EVENT } from '../lib/appData.ts';
 import { withBase } from '../lib/paths.ts';
 import {
   createSpeechController,
@@ -53,6 +54,7 @@ interface SpeechActions {
   loadMossVoices: (reset?: boolean) => Promise<void>;
   loadMoreMossVoices: () => Promise<void>;
   clearMossCache: () => Promise<boolean>;
+  reloadSettings: () => void;
 }
 
 interface SpeechContextValue extends SpeechActions {
@@ -148,6 +150,19 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
     }
   }, [controller, location.pathname]);
 
+  useEffect(() => {
+    if (!controller) return;
+    const onDataCleared = (event: Event) => {
+      const categories = (event as CustomEvent<readonly string[]>).detail;
+      if (categories?.includes('speech')) {
+        controller.reloadSettings();
+        void controller.clearMossCache();
+      }
+    };
+    window.addEventListener(APP_DATA_CLEARED_EVENT, onDataCleared);
+    return () => window.removeEventListener(APP_DATA_CLEARED_EVENT, onDataCleared);
+  }, [controller]);
+
   const setPage = useCallback(
     (page: SpeechPage) => {
       // A page can register before the provider's creation effect has run
@@ -192,6 +207,7 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
         controller ? controller.loadMossVoices(reset) : Promise.resolve(),
       loadMoreMossVoices: () => (controller ? controller.loadMoreMossVoices() : Promise.resolve()),
       clearMossCache: () => (controller ? controller.clearMossCache() : Promise.resolve(false)),
+      reloadSettings: () => controller?.reloadSettings(),
     }),
     [controller]
   );
