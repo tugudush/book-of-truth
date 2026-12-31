@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
+import { BackupDialog, BackupIcon } from '../../components/BackupDialog.tsx';
 import { ClearDataDialog, ClearDataIcon } from '../../components/ClearDataDialog.tsx';
 import { ThemeSwitch } from '../../components/ThemeSwitch.tsx';
 import { useArchive } from '../../providers/ArchiveProvider.tsx';
 import { useBookmarks } from '../../providers/BookmarksProvider.tsx';
+import { usePersonalNotes } from '../../lib/usePersonalNotes.ts';
 
 export function AppLayout() {
   const { manifest, error, retry } = useArchive();
   const { entries } = useBookmarks();
+  const { entries: notes } = usePersonalNotes();
   const location = useLocation();
   const [clearDataOpen, setClearDataOpen] = useState(false);
+  const [backupOpen, setBackupOpen] = useState(false);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -55,12 +59,27 @@ export function AppLayout() {
               {count > 0 ? ` (${count})` : ''}
             </span>
           </NavLink>
+          <NavLink to="/notes">
+            Notes
+            <span className="nav-count" data-note-count hidden={notes.length === 0}>
+              {notes.length > 0 ? ` (${notes.length})` : ''}
+            </span>
+          </NavLink>
           <NavLink to="/resources">Resources</NavLink>
           <div className="header-actions">
             <ThemeSwitch />
             <button
               type="button"
-              className="clear-data-trigger"
+              className="icon-btn-header"
+              aria-label="Back up or restore data"
+              title="Back up or restore data"
+              onClick={() => setBackupOpen(true)}
+            >
+              <BackupIcon size={14} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn-header"
               aria-label="Clear app data"
               title="Clear app data"
               onClick={() => setClearDataOpen(true)}
@@ -81,6 +100,7 @@ export function AppLayout() {
       </footer>
 
       {clearDataOpen && <ClearDataDialog onClose={() => setClearDataOpen(false)} />}
+      {backupOpen && <BackupDialog onClose={() => setBackupOpen(false)} />}
     </div>
   );
 }

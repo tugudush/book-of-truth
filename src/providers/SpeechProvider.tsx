@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { APP_DATA_CLEARED_EVENT } from '../lib/appData.ts';
+import { APP_DATA_CLEARED_EVENT, APP_DATA_UPDATED_EVENT } from '../lib/appData.ts';
 import { withBase } from '../lib/paths.ts';
 import {
   createSpeechController,
@@ -159,8 +159,16 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
         void controller.clearMossCache();
       }
     };
+    const onDataUpdated = (event: Event) => {
+      const categories = (event as CustomEvent<readonly string[]>).detail;
+      if (categories?.includes('speech')) controller.reloadSettings();
+    };
     window.addEventListener(APP_DATA_CLEARED_EVENT, onDataCleared);
-    return () => window.removeEventListener(APP_DATA_CLEARED_EVENT, onDataCleared);
+    window.addEventListener(APP_DATA_UPDATED_EVENT, onDataUpdated);
+    return () => {
+      window.removeEventListener(APP_DATA_CLEARED_EVENT, onDataCleared);
+      window.removeEventListener(APP_DATA_UPDATED_EVENT, onDataUpdated);
+    };
   }, [controller]);
 
   const setPage = useCallback(

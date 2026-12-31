@@ -27,18 +27,36 @@ npm run ltfb           # lint, typecheck, format, build
 under `public/data/`). Both output folders are generated and git-ignored.
 
 Includes full-text client-side search (`/search`) with phrase matching, content/section filters, date-range filtering, and
-incremental results, local browser bookmarks (`/bookmarks`) stored in `localStorage`, a **Reading position** card on the
-home page that automatically remembers and resumes the last message or resource read (`bot-last-reading` in
+incremental results, plus **notes search scopes** (`Archive` / `My notes` / `Bookmark notes`, `?scope=personal` or
+`?scope=bookmarks`) that search your browser-local notes with the same phrase/exact matching and kind/section filters —
+without downloading the archive search index; local browser bookmarks (`/bookmarks`) stored in `localStorage` with optional **bookmark notes**,
+note/title — or section — search, and an All / Messages / Resources filter, **personal notes** you write on message or
+resource pages and browse on the **Notes** page (`/notes`, a badge in the header shows their count), a **Reading position**
+card on the home page that automatically remembers and resumes the last message or resource read (`bot-last-reading` in
 `localStorage`, falling back to the Introduction), read-aloud on every message and resource page, all
 volumes/prayers/litanies, the Downloads & Resources section with converted text + original PDFs, a Light / Dark /
-System colour-mode switch in the header, and a **Clear app data** button (bin icon in the header nav) that opens a
-dialog to selectively or completely clear bookmarks, reading position, read-aloud/MOSS settings (including the API key
-and cached MOSS audio), and appearance stored in this browser, with confirmation before deleting.
+System colour-mode switch in the header, a **Back up or restore data** dialog (download icon in the header), and a
+**Clear app data** button (bin icon in the header) that opens a dialog to selectively or completely clear bookmarks,
+personal notes, reading position, read-aloud/MOSS settings (including the API key and cached MOSS audio), and appearance
+stored in this browser, with confirmation before deleting.
+
+### Backup and restore
+
+- **Export** downloads `book-of-truth-backup-YYYY-MM-DD.json` (a human-readable, versioned `book-of-truth-backup` JSON
+  containing bookmarks with their notes, personal notes, reading position, non-secret read-aloud preferences, and theme).
+- **Import** accepts a file from the picker or drag-and-drop. It is validated before anything is written: malformed,
+  truncated, foreign, or newer-schema files are rejected untouched, while invalid/duplicate individual entries are skipped
+  with warnings. You can choose which categories to import and pick **Merge** (adds missing bookmarks, keeps existing
+  bookmark notes, updates personal notes only when the incoming note is newer, and only fills unset preferences) or
+  **Replace** (overwrites the selected categories).
+- Bookmarks, personal notes, reading position, and theme refresh immediately after import. Your **MOSS API key is never
+  exported** (and never overwritten or cleared by an import), in either storage mode.
 
 The site is a single-page app: `index.html` loads `src/main.tsx`, which sets up `react-router` routes for `/`,
-`/:section`, `/pages/:slug`, `/resources`, `/resources/:slug`, `/search`, and `/bookmarks`. On Vercel, `vercel.json`
+`/:section`, `/pages/:slug`, `/resources`, `/resources/:slug`, `/search`, `/bookmarks`, and `/notes`. On Vercel, `vercel.json`
 rewrites unknown paths (except `/api/*`) to `index.html` so deep links and refreshes work. Archive content is a frozen
-local snapshot rendered as HTML; the app does not accept user-authored HTML.
+local snapshot rendered as HTML; user-authored bookmark and personal notes are stored as plain text and rendered with
+React text nodes (never injected HTML).
 
 ## Read aloud
 
@@ -91,14 +109,16 @@ directly:
 
 - `src/main.tsx` — router and provider composition.
 - `src/app/` — layout and route pages (`HomePage`, `SectionPage`, `MessagePage`, `ResourcesPage`, `ResourcePage`,
-  `SearchPage`, `BookmarksPage`, `NotFoundPage`).
+  `SearchPage`, `BookmarksPage` (notes, search, kind filter), `NotesPage` (personal notes), `NotFoundPage`).
 - `src/components/` — `ListenBar`, `SettingsPopover`, `BlockPlayButtons`, `BookmarkButton`, `ThemeSwitch`,
-  `ClearDataDialog` (selective/complete local data clearing).
+  `PersonalNoteSection` (editor on message/resource pages), `BackupDialog` (export/import), `ClearDataDialog`
+  (selective/complete local data clearing).
 - `src/providers/` — `ArchiveProvider` (manifest + data loaders), `BookmarksProvider`, `SpeechProvider` (one long-lived
   `SpeechController` above the router), `ThemeProvider`.
-- `src/lib/` — framework-agnostic helpers: `bookmarks`, `dates`, `markdown`, `paths`, `search`, `types`, `data` (fetch,
-  cache, prefetch for `public/data/*`), `bookmarkStore`, `lastReading` and `lastReadingStore` (last reading position),
-  `appData` (summary and clearing of app-owned storage categories).
+- `src/lib/` — framework-agnostic helpers: `bookmarks`, `personalNotes` / `personalNoteStore` / `usePersonalNotes`,
+  `backup` (versioned backup schema, validation, merge/replace apply), `dates`, `markdown`, `paths`, `search`, `types`,
+  `data` (fetch, cache, prefetch for `public/data/*`), `bookmarkStore`, `lastReading` and `lastReadingStore` (last reading
+  position), `appData` (summary and clearing of app-owned storage categories).
 - `src/lib/tts/` — read-aloud core: block extraction from the rendered page, sentence segmentation, the DOM-free
   `SpeechEngine`, the browser adapter, the `SpeechController`, and `moss/` (client, cache, audio adapter, voices).
 - `api/moss/` — Vercel Functions proxying MOSS TTS (`/api/moss/speech`, `/api/moss/voices`, `/api/moss/config`).
@@ -106,8 +126,8 @@ directly:
   `public/resources/`.
 - `scripts/build-data.mjs` — splits `data/messages.json`, `data/resources.json` and `book-of-truth/resources/*.md` into
   `public/data/{manifest.json,pages/*.json,resources/*.json,search-index.json}`.
-- `e2e/` — Playwright specs (smoke, navigation, read-aloud, continuation regression, bookmarks, search, resources,
-  MOSS proxy).
+- `e2e/` — Playwright specs (smoke, navigation, read-aloud, continuation regression, bookmarks, bookmark/personal notes
+  and backup restore, search, resources, MOSS proxy).
 - `tests/` — Vitest unit suites and `tests/ui/` component tests.
 - `assets/resources/files/` — the original downloadable PDFs (tracked; the crawl tooling is no longer part of this repo,
   so `data/` and `book-of-truth/` are frozen snapshots).

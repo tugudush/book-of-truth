@@ -6,10 +6,12 @@ import {
   isBookmarked,
   isSafeRelativeHref,
   loadBookmarks,
+  parseBookmarkEntry,
   parseBookmarks,
   removeBookmark,
   resolveBookmarkHref,
   saveBookmarks,
+  setBookmarkNote,
   toggleBookmark,
 } from '../src/lib/bookmarks.ts';
 
@@ -161,4 +163,46 @@ test('loadBookmarks, saveBookmarks, and resolveBookmarkHref handle persistence, 
   };
   assert.deepEqual(loadBookmarks(throwingStorage), []);
   assert.equal(saveBookmarks(throwingStorage, entries), false);
+});
+
+test('bookmark notes are validated, trimmed, settable, and clearable', () => {
+  const base = [
+    {
+      kind: 'page',
+      slug: 'intro',
+      title: 'Introduction',
+      href: '/pages/intro',
+      note: '  Keep me  ',
+      savedAt: '2026-01-01T00:00:00.000Z',
+    },
+  ];
+  assert.deepEqual(parseBookmarks(JSON.stringify(base)), [
+    {
+      kind: 'page',
+      slug: 'intro',
+      title: base[0].title,
+      href: '/pages/intro',
+      note: 'Keep me',
+      savedAt: '2026-01-01T00:00:00.000Z',
+    },
+  ]);
+
+  assert.equal(parseBookmarkEntry({ ...base[0], note: 42 }), null);
+  assert.equal(parseBookmarkEntry({ ...base[0], note: 'x'.repeat(2001) }), null);
+  const blankNote = parseBookmarkEntry({ ...base[0], note: '   ' });
+  assert.equal('note' in blankNote, false);
+
+  const updated = setBookmarkNote(
+    base.map(parseBookmarkEntry),
+    'page',
+    'intro',
+    '  New reflection  '
+  );
+  assert.equal(updated[0].note, 'New reflection');
+  assert.equal(updated[0].savedAt, base[0].savedAt);
+
+  const cleared = setBookmarkNote(updated, 'page', 'intro', '');
+  assert.equal('note' in cleared[0], false);
+  const unchanged = setBookmarkNote(cleared, 'page', 'intro', 'a'.repeat(2001));
+  assert.equal(unchanged, cleared);
 });

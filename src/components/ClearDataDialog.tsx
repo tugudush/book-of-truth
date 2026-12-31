@@ -17,8 +17,14 @@ interface CategoryMeta {
 const CATEGORY_META: Record<DataCategory, CategoryMeta> = {
   bookmarks: {
     label: 'Bookmarks',
-    description: 'Messages and resources you have bookmarked in this browser.',
+    description:
+      'Messages and resources you have bookmarked, including notes attached to bookmarks.',
     status: (s) => (s.bookmarks > 0 ? `${s.bookmarks} saved` : 'None'),
+  },
+  personalNotes: {
+    label: 'Personal notes',
+    description: 'Reflections you wrote on message and resource pages (shown on My notes).',
+    status: (s) => (s.personalNotes > 0 ? `${s.personalNotes} saved` : 'None'),
   },
   lastReading: {
     label: 'Reading position',

@@ -5,6 +5,11 @@ import {
   type StorageLike,
 } from './bookmarks.ts';
 import {
+  PERSONAL_NOTES_CHANGED_EVENT,
+  PERSONAL_NOTES_STORAGE_KEY,
+  loadPersonalNotes,
+} from './personalNotes.ts';
+import {
   LAST_READING_CHANGED_EVENT,
   LAST_READING_STORAGE_KEY,
   loadLastReading,
@@ -22,11 +27,13 @@ import {
 export const THEME_STORAGE_KEY = 'bot-theme';
 export const APP_STORAGE_PREFIX = 'bot-';
 export const APP_DATA_CLEARED_EVENT = 'bot:app-data-cleared';
+export const APP_DATA_UPDATED_EVENT = 'bot:app-data-updated';
 
-export type DataCategory = 'bookmarks' | 'lastReading' | 'speech' | 'theme';
+export type DataCategory = 'bookmarks' | 'personalNotes' | 'lastReading' | 'speech' | 'theme';
 
 export const DATA_CATEGORIES: readonly DataCategory[] = [
   'bookmarks',
+  'personalNotes',
   'lastReading',
   'speech',
   'theme',
@@ -34,6 +41,7 @@ export const DATA_CATEGORIES: readonly DataCategory[] = [
 
 const CATEGORY_LOCAL_KEYS: Record<DataCategory, readonly string[]> = {
   bookmarks: [BOOKMARKS_STORAGE_KEY],
+  personalNotes: [PERSONAL_NOTES_STORAGE_KEY],
   lastReading: [LAST_READING_STORAGE_KEY],
   speech: [
     TTS_ENGINE_KEY,
@@ -72,6 +80,7 @@ function resolveTarget(target?: Partial<StorageTarget>): StorageTarget {
 
 export interface AppDataSummary {
   bookmarks: number;
+  personalNotes: number;
   hasLastReading: boolean;
   hasSpeechSettings: boolean;
   hasTheme: boolean;
@@ -84,6 +93,12 @@ export function getAppDataSummary(target?: Partial<StorageTarget>): AppDataSumma
     bookmarks = local ? loadBookmarks(local).length : 0;
   } catch {
     bookmarks = 0;
+  }
+  let personalNotes = 0;
+  try {
+    personalNotes = local ? loadPersonalNotes(local).length : 0;
+  } catch {
+    personalNotes = 0;
   }
   let hasLastReading = false;
   try {
@@ -104,6 +119,7 @@ export function getAppDataSummary(target?: Partial<StorageTarget>): AppDataSumma
     SPEECH_SESSION_KEYS.some((key) => hasKey(session, key));
   return {
     bookmarks,
+    personalNotes,
     hasLastReading,
     hasSpeechSettings,
     hasTheme: hasKey(local, THEME_STORAGE_KEY),
@@ -168,10 +184,33 @@ export function notifyAppDataCleared(categories: readonly DataCategory[]): void 
   if (categories.includes('bookmarks')) {
     window.dispatchEvent(new CustomEvent(BOOKMARKS_CHANGED_EVENT));
   }
+  if (categories.includes('personalNotes')) {
+    window.dispatchEvent(new CustomEvent(PERSONAL_NOTES_CHANGED_EVENT));
+  }
   if (categories.includes('lastReading')) {
     window.dispatchEvent(new CustomEvent(LAST_READING_CHANGED_EVENT));
   }
   window.dispatchEvent(
     new CustomEvent<readonly DataCategory[]>(APP_DATA_CLEARED_EVENT, { detail: categories })
+  );
+}
+
+/**
+ * Broadcasts after an import overwrote or merged data so views, theme, and
+ * speech reload persisted state without clearing caches or secrets.
+ */
+export function notifyAppDataUpdated(categories: readonly DataCategory[]): void {
+  if (typeof window === 'undefined') return;
+  if (categories.includes('bookmarks')) {
+    window.dispatchEvent(new CustomEvent(BOOKMARKS_CHANGED_EVENT));
+  }
+  if (categories.includes('personalNotes')) {
+    window.dispatchEvent(new CustomEvent(PERSONAL_NOTES_CHANGED_EVENT));
+  }
+  if (categories.includes('lastReading')) {
+    window.dispatchEvent(new CustomEvent(LAST_READING_CHANGED_EVENT));
+  }
+  window.dispatchEvent(
+    new CustomEvent<readonly DataCategory[]>(APP_DATA_UPDATED_EVENT, { detail: categories })
   );
 }

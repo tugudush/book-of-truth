@@ -360,7 +360,7 @@ header.site nav > .theme-switch {
   margin-left: auto;
 }
 
-.clear-data-trigger {
+.icon-btn-header {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -375,12 +375,12 @@ header.site nav > .theme-switch {
   align-self: center;
 }
 
-.clear-data-trigger:hover {
+.icon-btn-header:hover {
   color: var(--accent);
   border-color: var(--accent);
 }
 
-.clear-data-trigger:focus-visible {
+.icon-btn-header:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
@@ -877,6 +877,339 @@ mark {
     flex-direction: column;
     gap: 0.6rem;
   }
+}
+
+.note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.6rem;
+  margin-bottom: 0;
+}
+
+.btn-subtle.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fffdf8;
+  font-weight: 600;
+}
+
+:root[data-theme='dark'] .btn-subtle.primary {
+  color: #191714;
+}
+
+.btn-subtle.primary:hover {
+  opacity: 0.92;
+  color: #fffdf8;
+}
+
+:root[data-theme='dark'] .btn-subtle.primary:hover {
+  color: #191714;
+}
+
+.bookmark-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  margin-bottom: 1rem;
+}
+
+.bookmark-search {
+  flex: 1 1 240px;
+  min-width: 0;
+  padding: 0.42rem 0.7rem;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+  font-family: system-ui, sans-serif;
+  font-size: 0.85rem;
+}
+
+.bookmark-search:focus-visible,
+.note-actions textarea:focus-visible,
+.bookmark-note-editor textarea:focus-visible,
+.personal-note-editor textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+
+.bookmark-filter-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.bookmark-filter-tab {
+  padding: 0.3rem 0.65rem;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
+  font-family: system-ui, sans-serif;
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
+.bookmark-filter-tab.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.bookmark-item {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.4rem;
+}
+
+.bookmark-body {
+  width: 100%;
+}
+
+.bookmark-item .meta {
+  margin: 0 0 0.35rem;
+}
+
+.bookmark-note {
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.7rem;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 6px 6px 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 0.92rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.bookmark-note-editor {
+  margin-top: 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.bookmark-note-editor textarea,
+.personal-note-editor textarea {
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  resize: vertical;
+  box-sizing: border-box;
+}
+
+.search-scope-tabs {
+  margin: 0.4rem 0 0.75rem;
+}
+
+.note-source-label {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* Personal notes */
+.personal-note-section {
+  margin: 2rem 0 1.25rem;
+  padding: 1.1rem 1.3rem;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+}
+
+.personal-note-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.personal-note-head h2 {
+  margin: 0 0 0.4rem;
+  border: none;
+  padding: 0;
+  font-size: 1.1rem;
+}
+
+.personal-note-head .meta {
+  margin: 0 0 0.4rem;
+}
+
+.personal-note-text {
+  margin: 0.4rem 0 0;
+  color: var(--ink);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.personal-note-empty .meta {
+  margin: 0 0 0.45rem;
+}
+
+.personal-note-hint {
+  margin: 0.85rem 0 0;
+  font-family: system-ui, sans-serif;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.personal-note-editor-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.3rem;
+}
+
+.personal-note-editor-bar .meta {
+  margin: 0;
+}
+
+.note-error {
+  margin: 0.5rem 0 0;
+  color: var(--accent);
+  font-family: system-ui, sans-serif;
+  font-size: 0.82rem;
+}
+
+.note-card {
+  margin-bottom: 0.8rem;
+  padding: 0.95rem 1.15rem;
+}
+
+.note-card h2 {
+  margin: 0 0 0.25rem;
+  border: none;
+  padding: 0;
+  font-size: 1.08rem;
+}
+
+.note-card .meta {
+  margin: 0 0 0.45rem;
+}
+
+/* Backup dialog */
+.backup-dialog {
+  max-width: 640px;
+}
+
+.backup-primary-actions .btn-subtle {
+  padding: 0.45rem 0.85rem;
+  font-size: 0.84rem;
+}
+
+.backup-dropzone {
+  padding: 1.2rem 1rem;
+  border: 1.5px dashed var(--rule);
+  border-radius: 8px;
+  text-align: center;
+  font-family: system-ui, sans-serif;
+  font-size: 0.8rem;
+  color: var(--muted);
+  background: var(--panel);
+}
+
+.backup-dropzone.drag-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.backup-status {
+  margin: 0;
+  padding: 0.65rem 0.8rem;
+  border-radius: 8px;
+  border-left: 3px solid var(--accent);
+  background: var(--panel);
+  font-family: system-ui, sans-serif;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.backup-error {
+  margin: 0;
+  padding: 0.65rem 0.8rem;
+  border-radius: 8px;
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: system-ui, sans-serif;
+  font-size: 0.82rem;
+}
+
+.backup-mode-fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.backup-mode-fieldset legend {
+  font-family: system-ui, sans-serif;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 0 0 0.4rem;
+}
+
+.backup-radio-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--panel);
+  cursor: pointer;
+  font-family: system-ui, sans-serif;
+}
+
+.backup-radio-option input[type='radio'] {
+  margin-top: 0.2rem;
+  accent-color: var(--accent);
+}
+
+.backup-radio-option span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.backup-radio-option strong {
+  font-size: 0.86rem;
+  color: var(--ink);
+}
+
+.backup-radio-option small {
+  font-size: 0.76rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.backup-warnings ul {
+  margin: 0.2rem 0 0;
+  padding-left: 1.2rem;
+  font-family: system-ui, sans-serif;
+  font-size: 0.78rem;
+  color: var(--muted);
 }
 
 /* resources */

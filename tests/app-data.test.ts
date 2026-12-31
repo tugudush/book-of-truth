@@ -42,6 +42,17 @@ function seedStorage() {
         savedAt: '2026-01-01T00:00:00.000Z',
       },
     ]),
+    'bot-personal-notes': JSON.stringify([
+      {
+        kind: 'page',
+        slug: 'intro',
+        title: 'Introduction',
+        href: '/pages/intro',
+        text: 'My chapter reflection',
+        createdAt: '2026-01-02T00:00:00.000Z',
+        updatedAt: '2026-01-02T00:00:00.000Z',
+      },
+    ]),
     'bot-last-reading': JSON.stringify({
       kind: 'page',
       slug: 'intro',
@@ -65,6 +76,7 @@ describe('app data summary and clearing', () => {
     const summary = getAppDataSummary({ local, session });
     expect(summary).toEqual({
       bookmarks: 1,
+      personalNotes: 1,
       hasLastReading: true,
       hasSpeechSettings: true,
       hasTheme: true,
@@ -74,6 +86,7 @@ describe('app data summary and clearing', () => {
       getAppDataSummary({ local: createMemoryStorage(), session: createMemoryStorage() })
     ).toEqual({
       bookmarks: 0,
+      personalNotes: 0,
       hasLastReading: false,
       hasSpeechSettings: false,
       hasTheme: false,
@@ -88,6 +101,11 @@ describe('app data summary and clearing', () => {
     expect(local.getItem('bot-last-reading')).toBeNull();
     expect(local.getItem('bot-theme')).toBeNull();
     expect(local.getItem('bot-bookmarks')).not.toBeNull();
+    expect(local.getItem('bot-personal-notes')).not.toBeNull();
+
+    const noteClear = clearAppData(['personalNotes'], { local, session });
+    expect(noteClear.ok).toBe(true);
+    expect(local.getItem('bot-personal-notes')).toBeNull();
     expect(local.getItem(TTS_ENGINE_KEY)).toBe('moss');
     expect(session.getItem(TTS_MOSS_KEY)).toBe('session-secret');
   });
@@ -125,10 +143,11 @@ describe('app data summary and clearing', () => {
 
     const result = clearAppData('all', { local, session });
     expect(result.ok).toBe(true);
-    expect(result.cleared).toHaveLength(4);
+    expect(result.cleared).toHaveLength(5);
 
     const snap = local.snapshot();
     expect('bot-bookmarks' in snap).toBe(false);
+    expect('bot-personal-notes' in snap).toBe(false);
     expect('bot-unknown-future' in snap).toBe(false);
     expect(local.getItem('unrelated-site-key')).toBe('keep-me');
     expect(local.getItem(TTS_MOSS_KEY)).toBeNull();

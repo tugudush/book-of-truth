@@ -2,6 +2,7 @@ import { withBase } from './paths.ts';
 
 export const BOOKMARKS_STORAGE_KEY = 'bot-bookmarks';
 export const BOOKMARKS_CHANGED_EVENT = 'bot:bookmarks-changed';
+export const MAX_BOOKMARK_NOTE_LENGTH = 2000;
 
 export type BookmarkKind = 'page' | 'resource';
 
@@ -12,6 +13,7 @@ export interface BookmarkEntry {
   href: string;
   section?: string;
   date?: string;
+  note?: string;
   savedAt: string;
 }
 
@@ -39,17 +41,36 @@ export function resolveBookmarkHref(
   return withBase(`${prefix}/${entry.slug}`, base);
 }
 
-function isValidBookmark(value: unknown): value is BookmarkEntry {
-  if (!value || typeof value !== 'object') return false;
+function normalizeNote(value: unknown): { ok: boolean; note?: string } {
+  if (value === undefined) return { ok: true };
+  if (typeof value !== 'string') return { ok: false };
+  const text = value.trim();
+  if (text.length > MAX_BOOKMARK_NOTE_LENGTH) return { ok: false };
+  return text ? { ok: true, note: text } : { ok: true };
+}
+
+export function parseBookmarkEntry(value: unknown): BookmarkEntry | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const item = value as Record<string, unknown>;
-  if (item.kind !== 'page' && item.kind !== 'resource') return false;
-  if (typeof item.slug !== 'string' || !item.slug.trim()) return false;
-  if (typeof item.title !== 'string' || !item.title.trim()) return false;
-  if (typeof item.href !== 'string' || !isSafeRelativeHref(item.href)) return false;
-  if (typeof item.savedAt !== 'string' || !item.savedAt.trim()) return false;
-  if (item.section !== undefined && typeof item.section !== 'string') return false;
-  if (item.date !== undefined && typeof item.date !== 'string') return false;
-  return true;
+  if (item.kind !== 'page' && item.kind !== 'resource') return null;
+  if (typeof item.slug !== 'string' || !item.slug.trim()) return null;
+  if (typeof item.title !== 'string' || !item.title.trim()) return null;
+  if (typeof item.href !== 'string' || !isSafeRelativeHref(item.href)) return null;
+  if (typeof item.savedAt !== 'string' || !item.savedAt.trim()) return null;
+  if (item.section !== undefined && typeof item.section !== 'string') return null;
+  if (item.date !== undefined && typeof item.date !== 'string') return null;
+  const noteResult = normalizeNote(item.note);
+  if (!noteResult.ok) return null;
+  return {
+    kind: item.kind,
+    slug: item.slug.trim(),
+    title: item.title.trim(),
+    href: item.href,
+    savedAt: item.savedAt,
+    ...(typeof item.section === 'string' && item.section ? { section: item.section } : {}),
+    ...(typeof item.date === 'string' && item.date ? { date: item.date } : {}),
+    ...(noteResult.note ? { note: noteResult.note } : {}),
+  };
 }
 
 function compareNewestFirst(a: BookmarkEntry, b: BookmarkEntry): number {
@@ -73,20 +94,12 @@ export function parseBookmarks(raw: string | null): BookmarkEntry[] {
 
   const byKey = new Map<string, BookmarkEntry>();
   for (const candidate of parsed) {
-    if (!isValidBookmark(candidate)) continue;
-    const key = bookmarkKey(candidate.kind, candidate.slug);
+    const entry = parseBookmarkEntry(candidate);
+    if (!entry) continue;
+    const key = bookmarkKey(entry.kind, entry.slug);
     const existing = byKey.get(key);
-    if (!existing || compareNewestFirst(candidate, existing) < 0) {
-      const normalized: BookmarkEntry = {
-        kind: candidate.kind,
-        slug: candidate.slug.trim(),
-        title: candidate.title.trim(),
-        href: candidate.href,
-        savedAt: candidate.savedAt,
-        ...(candidate.section ? { section: candidate.section } : {}),
-        ...(candidate.date ? { date: candidate.date } : {}),
-      };
-      byKey.set(key, normalized);
+    if (!existing || compareNewestFirst(entry, existing) < 0) {
+      byKey.set(key, entry);
     }
   }
 
@@ -145,6 +158,7 @@ export function toggleBookmark(
     };
   }
 
+  const noteResult = normalizeNote(item.note);
   const nextEntry: BookmarkEntry = {
     kind: item.kind,
     slug: item.slug.trim(),
@@ -153,10 +167,33 @@ export function toggleBookmark(
     savedAt: now,
     ...(item.section ? { section: item.section } : {}),
     ...(item.date ? { date: item.date } : {}),
+    ...(noteResult.note ? { note: noteResult.note } : {}),
   };
 
   return {
     entries: [nextEntry, ...removeBookmark(entries, item.kind, item.slug)].sort(compareNewestFirst),
     bookmarked: true,
   };
+}
+
+/**
+ * Sets (or clears, when text is blank) the note attached to a bookmark.
+ * Returns the input list unchanged when the bookmark is missing or text is too long.
+ */
+export function setBookmarkNote(
+  entries: BookmarkEntry[],
+  kind: BookmarkKind,
+  slug: string,
+  note: string
+): BookmarkEntry[] {
+  const key = bookmarkKey(kind, slug);
+  const trimmed = note.trim();
+  if (trimmed.length > MAX_BOOKMARK_NOTE_LENGTH) return entries;
+  return entries.map((entry) => {
+    if (bookmarkKey(entry.kind, entry.slug) !== key) return entry;
+    const copy: BookmarkEntry = { ...entry };
+    if (trimmed) copy.note = trimmed;
+    else delete copy.note;
+    return copy;
+  });
 }
