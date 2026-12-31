@@ -3,7 +3,7 @@ import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { extractBlocks } from '../src/lib/tts/extract.ts';
+import { extractBlocks, withLeadingTitle } from '../src/lib/tts/extract.ts';
 import { decodeEntities } from '../src/lib/tts/text.ts';
 
 function parseHtml(html) {
@@ -97,6 +97,34 @@ test('multiple roots (title + article) are extracted in order', () => {
     extractBlocks([h1, article]).map((b) => b.text),
     ['Title', 'Body']
   );
+});
+
+test('withLeadingTitle attaches the title to the first block as a lead', () => {
+  const blocks = extractBlocks(parseHtml('<p>Body one.</p><p>Body two.</p>'));
+  const titled = withLeadingTitle(blocks, 'My Title');
+  assert.equal(titled.length, 2);
+  assert.equal(titled[0].lead, 'My Title.');
+  assert.equal(titled[0].text, 'Body one.');
+  assert.equal(titled[1].lead, undefined);
+  assert.equal(titled[1].index, 1);
+  assert.equal(titled[0].ranges.length, blocks[0].ranges.length);
+});
+
+test('withLeadingTitle keeps existing punctuation and drops empty titles', () => {
+  const blocks = extractBlocks(parseHtml('<p>Body.</p>'));
+  assert.equal(withLeadingTitle(blocks, 'Why?')[0].lead, 'Why?');
+  assert.equal(withLeadingTitle(blocks, '“Quoted”')[0].lead, '"Quoted".');
+  const untitled = withLeadingTitle(blocks, '   ');
+  assert.equal(untitled[0].lead, undefined);
+  assert.equal(untitled[0].text, 'Body.');
+});
+
+test('withLeadingTitle yields a title-only block when the page has no body', () => {
+  const titled = withLeadingTitle([], 'Only Title');
+  assert.equal(titled.length, 1);
+  assert.equal(titled[0].lead, 'Only Title.');
+  assert.equal(titled[0].text, '');
+  assert.deepEqual(titled[0].ranges, []);
 });
 
 test('corpus sweep: every message page extracts to non-empty, clean blocks', () => {

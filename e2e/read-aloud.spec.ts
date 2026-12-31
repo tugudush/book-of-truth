@@ -1,7 +1,23 @@
 import { expect, test } from '@playwright/test';
-import { installSpeechStub, removeSpeechSupport } from './fixtures.ts';
+import { installSpeechStub, readSpeechLog, removeSpeechSupport } from './fixtures.ts';
 
 const MESSAGE = '/pages/first-message-from-our-saviour-jesus-christ';
+const MESSAGE_TITLE = 'First Message Received From Our Saviour Jesus Christ';
+
+test('reads the page title together with the first paragraph as one utterance', async ({
+  page,
+}) => {
+  await installSpeechStub(page, { hold: true });
+  await page.goto(MESSAGE);
+  await page.locator('.listen-main').click();
+
+  await expect
+    .poll(async () => (await readSpeechLog(page)).filter((entry) => entry.type === 'speak').length)
+    .toBe(1);
+  const speaks = (await readSpeechLog(page)).filter((entry) => entry.type === 'speak');
+  expect(speaks[0]?.text?.startsWith(`${MESSAGE_TITLE}. `)).toBe(true);
+  expect(speaks[0]?.text?.length).toBeGreaterThan(MESSAGE_TITLE.length + 2);
+});
 
 test('play, pause, resume, stop and per-block start update the bar', async ({ page }) => {
   await installSpeechStub(page, { hold: true });

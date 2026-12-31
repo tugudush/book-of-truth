@@ -47,6 +47,7 @@ export function ResourcePage() {
     if (!article) return;
     setPage({
       slug: resource.slug,
+      title: resource.title,
       next: null,
       getRoots: () => [article],
     });

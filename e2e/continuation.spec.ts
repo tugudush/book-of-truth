@@ -27,7 +27,7 @@ test('finishing a message with auto-next continues on the next page without an e
     speaks.some((entry) => (entry.text ?? '').includes('Yes my beloved daughter it is I.'))
   ).toBe(true);
   expect(speaks.some((entry) => (entry.text ?? '').includes('Mankind Faces Final Cleansing'))).toBe(
-    false
+    true
   );
   expect(log.filter((entry) => entry.type === 'cancel')).toHaveLength(0);
   expect(await page.evaluate(() => sessionStorage.getItem('bot-tts-continue'))).toBeNull();

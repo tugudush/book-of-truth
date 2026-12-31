@@ -16,7 +16,7 @@ import {
   type SpeechController,
   type SpeechControllerState,
 } from '../lib/tts/controller.ts';
-import type { SpeechBlock } from '../lib/tts/extract.ts';
+import { withLeadingTitle, type SpeechBlock } from '../lib/tts/extract.ts';
 import { createDomHighlighter } from '../lib/tts/highlight.ts';
 import { scrollBlockIntoView } from '../lib/tts/scroll.ts';
 import type { MossModelKey } from '../lib/tts/moss/settings.ts';
@@ -25,6 +25,8 @@ import type { SpeechEngineKind } from '../lib/tts/types.ts';
 
 export interface SpeechPage {
   slug: string;
+  /** Page title, read together with the first block instead of as its own audio. */
+  title?: string;
   next: { href: string; slug: string } | null;
   getRoots: () => Element[];
 }
@@ -85,7 +87,7 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
   const applyPage = useCallback((instance: SpeechController, page: SpeechPage) => {
     let extracted: SpeechBlock[] = [];
     try {
-      extracted = extractFromDom(page.getRoots());
+      extracted = withLeadingTitle(extractFromDom(page.getRoots()), page.title);
     } catch {
       extracted = [];
     }
