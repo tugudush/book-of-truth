@@ -10,8 +10,6 @@ import { extractBlocks, type SpeechBlock } from './extract.ts';
 import type { Highlighter } from './highlight.ts';
 import { buildBlockSegments } from './segments.ts';
 import {
-  armContinuation,
-  consumeContinuation,
   forgetMossKey as clearMossKey,
   hasRememberedMossKey,
   loadMossKey,
@@ -77,8 +75,17 @@ export interface SpeechControllerState {
   nextHref: string | null;
 }
 
+export interface SpeechControllerPage {
+  /** Current page slug, used to match the pending continuation. */
+  slug: string;
+  /** Next page in archive order; `null` on the last page. */
+  next: { href: string; slug: string } | null;
+  /** Extracts the page's speakable blocks from the live DOM. */
+  extract: () => SpeechBlock[];
+}
+
 export interface SpeechControllerOptions {
-  /** Current page slug, used to match the cross-page continuation marker. */
+  /** Current page slug, used to match the pending continuation. */
   slug: string;
   /** Next page in archive order; `null` on the last page. */
   next: { href: string; slug: string } | null;
@@ -176,6 +183,9 @@ export class SpeechController {
   private readonly session: StorageLike | null;
   private readonly highlighter: Highlighter;
   private state: SpeechControllerState;
+  private pageNext: { href: string; slug: string } | null;
+  private extractPage: () => SpeechBlock[];
+  private pendingContinuation: string | null = null;
   private blocks: SpeechBlock[] | null = null;
   private engine: SpeechEngine | null = null;
   private engineKind: SpeechEngineKind | null = null;
@@ -195,6 +205,8 @@ export class SpeechController {
     this.local = options.storage.local;
     this.session = options.storage.session;
     this.highlighter = options.highlighter ?? NOOP_HIGHLIGHTER;
+    this.pageNext = options.next;
+    this.extractPage = options.extract;
     const settings = options.settings ?? loadSpeechSettings(this.local);
     const browserSupported = options.browserSupported ?? isSpeechSupported;
     const supported = browserSupported() || isMossSupported();
@@ -230,15 +242,10 @@ export class SpeechController {
     const subscribe = options.subscribeVoicesChanged ?? defaultSubscribeVoicesChanged;
     this.unsubscribeVoices = subscribe(() => this.refreshBrowserVoices());
     if (this.state.engine === 'moss') void this.fetchMossConfig();
-    this.maybeContinue();
   }
 
   getState(): SpeechControllerState {
     return this.state;
-  }
-
-  private now(): number {
-    return this.options.now ? this.options.now() : Date.now();
   }
 
   private emit(): void {
@@ -331,10 +338,47 @@ export class SpeechController {
 
   private ensureBlocks(): SpeechBlock[] {
     if (!this.blocks) {
-      this.blocks = this.options.extract();
+      this.blocks = this.extractPage();
       this.state.blockCount = this.blocks.length;
     }
     return this.blocks;
+  }
+
+  /**
+   * Switches the controller to the page that is now mounted. The engine is
+   * reused as-is: when the previous page ended with "Continue to the next
+   * message" enabled, the pending continuation starts playback immediately on
+   * the same engine (no dispose, no cancel). Otherwise any playback from the
+   * previous page is stopped and the new page's blocks are extracted.
+   */
+  setPage(page: SpeechControllerPage): void {
+    if (this.disposed) return;
+    const continuing = this.pendingContinuation === page.slug;
+    this.pageNext = page.next;
+    this.extractPage = page.extract;
+    this.blocks = null;
+    this.state.blockCount = 0;
+    this.state.nextHref = page.next?.href ?? null;
+    this.state.error = null;
+    this.state.continueBlocked = false;
+    this.pendingContinuation = null;
+
+    if (!continuing && this.state.status !== 'idle') {
+      this.stop();
+    } else if (!continuing) {
+      this.state.activeBlockIndex = null;
+      this.highlighter.clear();
+    }
+
+    try {
+      this.ensureBlocks();
+    } catch {
+      this.blocks = null;
+      this.state.blockCount = 0;
+    }
+
+    this.emit();
+    if (continuing) void this.play(0, { auto: true });
   }
 
   private ensureEngine(): SpeechEngine {
@@ -406,14 +450,12 @@ export class SpeechController {
     }, timeout);
   }
 
-  private maybeContinue(): void {
-    if (!consumeContinuation(this.session, this.options.slug, this.now())) return;
-    void this.play(0, { auto: true });
-  }
-
   async play(startBlock = 0, options: { auto?: boolean } = {}): Promise<void> {
     if (this.disposed || !this.state.supported) return;
-    if (!options.auto) this.state.continueBlocked = false;
+    if (!options.auto) {
+      this.state.continueBlocked = false;
+      this.pendingContinuation = null;
+    }
     if (this.state.engine === 'moss') {
       const ready = await this.ensureMossReady();
       if (!ready) return;
@@ -466,6 +508,7 @@ export class SpeechController {
   stop(): void {
     this.clearAutoWatchdog();
     this.autoAttempt = false;
+    this.pendingContinuation = null;
     this.state.continueBlocked = false;
     this.engine?.stop();
     this.emit();
@@ -490,6 +533,7 @@ export class SpeechController {
     const block = this.state.activeBlockIndex ?? 0;
     this.clearAutoWatchdog();
     this.autoAttempt = false;
+    this.pendingContinuation = null;
     this.disposeEngine();
     this.state.engine = kind;
     this.state.status = 'idle';
@@ -652,9 +696,11 @@ export class SpeechController {
 
   private handleQueueEnd = (): void => {
     this.clearAutoWatchdog();
-    if (this.state.autoNext && this.options.next) {
-      const { href, slug } = this.options.next;
-      armContinuation(this.session, slug, this.now());
+    if (this.state.autoNext && this.pageNext) {
+      const { href, slug } = this.pageNext;
+      // In-document navigation: remember which page should start playing and
+      // let the router swap the page; the page then calls `setPage`.
+      this.pendingContinuation = slug;
       this.options.onNavigate?.(href);
     }
     this.emit();

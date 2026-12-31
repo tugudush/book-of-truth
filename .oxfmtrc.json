@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "singleQuote": true,
+  "printWidth": 100,
+  "trailingComma": "es5",
+  "ignorePatterns": [
+    "dist/**",
+    "public/**",
+    "data/**",
+    "book-of-truth/**",
+    "node_modules/**",
+    "package-lock.json"
+  ]
+}

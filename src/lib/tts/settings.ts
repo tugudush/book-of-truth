@@ -15,9 +15,6 @@ export const TTS_AUTO_NEXT_KEY = 'bot-tts-auto-next';
 export const TTS_MOSS_VOICE_KEY = 'bot-tts-moss-voice';
 export const TTS_MOSS_MODEL_KEY = 'bot-tts-moss-model';
 export const TTS_MOSS_KEY = 'bot-tts-moss-key';
-export const TTS_CONTINUE_KEY = 'bot-tts-continue';
-
-export const CONTINUE_MAX_AGE_MS = 60_000;
 
 export interface SpeechStorage {
   local: StorageLike | null;
@@ -146,49 +143,4 @@ export function forgetMossKey(
 ): void {
   write(local, TTS_MOSS_KEY, null);
   write(session, TTS_MOSS_KEY, null);
-}
-
-export interface ContinueMarker {
-  slug: string;
-  at: number;
-}
-
-/**
- * One-shot marker written before navigating to the next page when
- * "Continue to the next message" is enabled. Consumed on the next page load so
- * a blocked attempt can never loop.
- */
-export function armContinuation(
-  session: StorageLike | null | undefined,
-  slug: string,
-  now: number = Date.now()
-): void {
-  write(session, TTS_CONTINUE_KEY, JSON.stringify({ slug, at: now } satisfies ContinueMarker));
-}
-
-export function clearContinuation(session: StorageLike | null | undefined): void {
-  write(session, TTS_CONTINUE_KEY, null);
-}
-
-export function consumeContinuation(
-  session: StorageLike | null | undefined,
-  slug: string,
-  now: number = Date.now(),
-  maxAgeMs: number = CONTINUE_MAX_AGE_MS
-): boolean {
-  const raw = read(session, TTS_CONTINUE_KEY);
-  if (!raw) return false;
-  write(session, TTS_CONTINUE_KEY, null);
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return false;
-  }
-  if (!parsed || typeof parsed !== 'object') return false;
-  const marker = parsed as Partial<ContinueMarker>;
-  if (marker.slug !== slug) return false;
-  if (typeof marker.at !== 'number' || !Number.isFinite(marker.at)) return false;
-  if (now - marker.at < 0 || now - marker.at > maxAgeMs) return false;
-  return true;
 }

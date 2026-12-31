@@ -100,3 +100,82 @@ export interface SearchEntry {
   text: string;
   download?: string;
 }
+
+export interface ManifestPage {
+  slug: string;
+  number: number | null;
+  title: string;
+  date: string | null;
+  kind?: 'intro';
+  sectionSlug?: string;
+  sectionTitle?: string;
+  groupSlug?: string;
+  groupTitle?: string;
+  groupDirect?: boolean;
+}
+
+export interface ManifestGroup {
+  id: string;
+  slug: string;
+  title: string;
+  order: number;
+  direct?: boolean;
+  pages: string[];
+}
+
+export interface ManifestSection {
+  id: string;
+  slug: string;
+  title: string;
+  description?: string;
+  groups: ManifestGroup[];
+}
+
+export interface ArchiveManifest {
+  source: string;
+  fetchedAt: string;
+  builtAt: string;
+  counts: {
+    pages: number;
+    sections: number;
+  };
+  introSlug: string;
+  resourceCount: number;
+  pages: ManifestPage[];
+  sections: ManifestSection[];
+}
+
+export interface PageData extends ManifestPage {
+  url: string;
+  bodyHtml: string;
+  prev: PageNeighbour | null;
+  next: PageNeighbour | null;
+}
+
+export interface ResourceIndexItem {
+  id: number;
+  slug: string;
+  title: string;
+  category?: string;
+  date?: string;
+  fileInfo?: string;
+  pdfHref: string | null;
+  directDownload: boolean;
+  hasMarkdown: boolean;
+  fileName?: string;
+}
+
+export interface ResourcesIndex {
+  count: number;
+  categories: Array<{
+    name: string;
+    items: ResourceIndexItem[];
+  }>;
+}
+
+export interface ResourcePageData extends ResourceItem {
+  hasMarkdown: boolean;
+  bodyHtml: string;
+  pdfHref: string | null;
+  directDownload: boolean;
+}

@@ -1,6 +1,9 @@
 # Search engine improvement plan
 
-Status: implemented and validated.
+Status: implemented and validated. **Note:** the Astro pieces referenced below (`search.astro`, `search-index.json.ts`,
+`src/lib/archive.ts`) were replaced by the Vite + React SPA migration ([`docs/react-spa/plan.md`](../react-spa/plan.md));
+the index is now built to `public/data/search-index.json` by `scripts/build-data.mjs` and rendered by
+`src/app/routes/SearchPage.tsx`. The search algorithm and URL parameters are unchanged.
 
 ## Goals and constraints
 

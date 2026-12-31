@@ -203,7 +203,10 @@ export class SpeechEngine {
 
   load(segments: readonly SpeechSegment[]): void {
     if (this.disposed) return;
-    this.cancelPending();
+    // When the queue already finished on its own there is nothing to cancel;
+    // skipping `synth.cancel()` avoids the Chrome cancel-then-speak hazard when
+    // the same engine continues onto the next page.
+    this.cancelPending(this.status !== 'idle');
     this.segments = [...segments];
     this.index = 0;
     this.setStatus('idle');
@@ -212,7 +215,7 @@ export class SpeechEngine {
 
   play(startIndex = 0): void {
     if (this.disposed || this.segments.length === 0) return;
-    this.cancelPending();
+    this.cancelPending(this.status !== 'idle');
     this.index = Math.min(Math.max(Math.trunc(startIndex), 0), this.segments.length - 1);
     this.setStatus('playing');
     this.startCurrent();
@@ -269,7 +272,7 @@ export class SpeechEngine {
     this.emitSegment(null);
   }
 
-  private cancelPending(): void {
+  private cancelPending(cancelSynth = true): void {
     this.generation += 1;
     this.prefetchedAll = false;
     if (this.startTimer !== null) {
@@ -278,7 +281,7 @@ export class SpeechEngine {
     }
     this.stopHeartbeat();
     this.setBuffering(false);
-    this.synth.cancel();
+    if (cancelSynth) this.synth.cancel();
   }
 
   private startCurrent(): void {

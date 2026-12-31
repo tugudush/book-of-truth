@@ -1,8 +1,28 @@
 {
-  "extends": "./node_modules/astro/tsconfigs/strict.json",
   "compilerOptions": {
-    "types": ["node"]
+    "target": "ES2022",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "forceConsistentCasingInFileNames": true,
+    "types": ["vite/client", "node"]
   },
-  "include": [".astro/types.d.ts", "src/**/*", "tests/**/*", "api/**/*"],
+  "include": [
+    "src/**/*",
+    "tests/**/*",
+    "e2e/**/*",
+    "api/**/*",
+    "vite.config.ts",
+    "vitest.config.ts",
+    "playwright.config.ts"
+  ],
   "exclude": ["dist", "node_modules", "raw", "book-of-truth"]
 }
