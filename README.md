@@ -27,9 +27,11 @@ npm run ltfb           # lint, typecheck, format, build
 under `public/data/`). Both output folders are generated and git-ignored.
 
 Includes full-text client-side search (`/search`) with phrase matching, content/section filters, date-range filtering, and
-incremental results, local browser bookmarks (`/bookmarks`) stored in `localStorage`, read-aloud on every message and
-resource page, all volumes/prayers/litanies, the Downloads & Resources section with converted text + original PDFs, and a
-Light / Dark / System colour-mode switch in the header.
+incremental results, local browser bookmarks (`/bookmarks`) stored in `localStorage`, a **Reading position** card on the
+home page that automatically remembers and resumes the last message or resource read (`bot-last-reading` in
+`localStorage`, falling back to the Introduction), read-aloud on every message and resource page, all
+volumes/prayers/litanies, the Downloads & Resources section with converted text + original PDFs, and a Light / Dark /
+System colour-mode switch in the header.
 
 The site is a single-page app: `index.html` loads `src/main.tsx`, which sets up `react-router` routes for `/`,
 `/:section`, `/pages/:slug`, `/resources`, `/resources/:slug`, `/search`, and `/bookmarks`. On Vercel, `vercel.json`
@@ -92,7 +94,7 @@ directly:
 - `src/providers/` — `ArchiveProvider` (manifest + data loaders), `BookmarksProvider`, `SpeechProvider` (one long-lived
   `SpeechController` above the router), `ThemeProvider`.
 - `src/lib/` — framework-agnostic helpers: `bookmarks`, `dates`, `markdown`, `paths`, `search`, `types`, `data` (fetch,
-  cache, prefetch for `public/data/*`), `bookmarkStore`.
+  cache, prefetch for `public/data/*`), `bookmarkStore`, `lastReading` and `lastReadingStore` (last reading position).
 - `src/lib/tts/` — read-aloud core: block extraction from the rendered page, sentence segmentation, the DOM-free
   `SpeechEngine`, the browser adapter, the `SpeechController`, and `moss/` (client, cache, audio adapter, voices).
 - `api/moss/` — Vercel Functions proxying MOSS TTS (`/api/moss/speech`, `/api/moss/voices`, `/api/moss/config`).

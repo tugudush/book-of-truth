@@ -4,6 +4,7 @@ import { BlockPlayButtons } from '../../components/BlockPlayButtons.tsx';
 import { BookmarkButton } from '../../components/BookmarkButton.tsx';
 import { ListenBar } from '../../components/ListenBar.tsx';
 import { DataNotFoundError, loadResource } from '../../lib/data.ts';
+import { recordLastReading } from '../../lib/lastReadingStore.ts';
 import { escHtml } from '../../lib/markdown.ts';
 import { withBase } from '../../lib/paths.ts';
 import type { ResourcePageData } from '../../lib/types.ts';
@@ -53,6 +54,21 @@ export function ResourcePage() {
     });
     return () => clearPage(resource.slug);
   }, [resource, setPage, clearPage]);
+
+  useEffect(() => {
+    if (!resource) return;
+    const section = resource.category
+      ? `Downloads & Resources › ${resource.category}`
+      : 'Downloads & Resources';
+    recordLastReading({
+      kind: 'resource',
+      slug: resource.slug,
+      title: resource.title,
+      href: withBase(`resources/${resource.slug}`, BASE),
+      section,
+      date: resource.date ?? undefined,
+    });
+  }, [resource]);
 
   if (status === 'missing') return <NotFoundPage />;
   if (status === 'error') {
