@@ -74,3 +74,73 @@ test('failed search index load shows retry and recovers', async ({ page }) => {
   await expect(page.locator('#retry')).toBeHidden();
   await expect(page.locator('#search-error')).toBeHidden();
 });
+
+test('My notes and Bookmark notes scopes search local notes without fetching the archive index', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    localStorage.setItem(
+      'bot-personal-notes',
+      JSON.stringify([
+        {
+          kind: 'page',
+          slug: 'first-message-from-our-saviour-jesus-christ',
+          title: 'First Message Received From Our Saviour Jesus Christ',
+          href: '/pages/first-message-from-our-saviour-jesus-christ',
+          section: 'Volumes › Volume I',
+          text: 'Thoughts on serenitypedestal yoga, personal meditation theme.',
+          createdAt: '2027-01-01T00:00:00.000Z',
+          updatedAt: '2027-01-01T00:00:00.000Z',
+        },
+      ])
+    );
+    localStorage.setItem(
+      'bot-bookmarks',
+      JSON.stringify([
+        {
+          kind: 'page',
+          slug: 'first-message-from-our-saviour-jesus-christ',
+          title: 'First Message Received From Our Saviour Jesus Christ',
+          href: '/pages/first-message-from-our-saviour-jesus-christ',
+          note: 'Re-read before Sunday serenitypedestal litany.',
+          savedAt: '2027-01-01T00:00:00.000Z',
+        },
+      ])
+    );
+  });
+
+  let indexRequests = 0;
+  await page.route('**/data/search-index.json', (route) => {
+    indexRequests += 1;
+    return route.continue();
+  });
+
+  await page.goto('/search?scope=personal');
+  await expect(page.locator('#status')).toHaveText(
+    'Searching 1 personal note stored in this browser.'
+  );
+  expect(indexRequests).toBe(0);
+
+  await page.locator('#q').fill('serenitypedestal');
+  await expect(page.locator('#status')).toHaveText('1 result');
+  await expect(page.locator('.result .note-source-label')).toContainText('Personal note');
+  await expect(page.locator('.result p').nth(1)).toContainText('serenitypedestal');
+
+  // Only the bookmark note text (not personal note text) matches in Bookmark notes scope.
+  await page.locator('#q').fill('litany');
+  await expect(page.locator('#status')).toHaveText('No results found.');
+  await page.locator('button', { hasText: 'Bookmark notes' }).click();
+  await expect(page.locator('#status')).toHaveText('1 result');
+  await expect(page.locator('.result .note-source-label')).toContainText('Bookmark note');
+
+  await page.locator('#q').fill('serenitypedestal');
+  await expect(page.locator('.result h3 a')).toBeVisible();
+  await page.locator('.result h3 a').click();
+  await expect(page).toHaveURL(/\/pages\/first-message-from-our-saviour-jesus-christ$/);
+
+  // Switching to Archive fetches the archive index and shows indexed status.
+  await page.goto('/search');
+  await expect(page.locator('#status')).toHaveText('1571 pages indexed.');
+  expect(indexRequests).toBeGreaterThan(0);
+});

@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router';
 import { BlockPlayButtons } from '../../components/BlockPlayButtons.tsx';
 import { BookmarkButton } from '../../components/BookmarkButton.tsx';
 import { ListenBar } from '../../components/ListenBar.tsx';
+import { PersonalNoteSection } from '../../components/PersonalNoteSection.tsx';
 import { DataNotFoundError, loadResource } from '../../lib/data.ts';
 import { recordLastReading } from '../../lib/lastReadingStore.ts';
 import { escHtml } from '../../lib/markdown.ts';
@@ -140,6 +141,14 @@ export function ResourcePage() {
       />
 
       <BlockPlayButtons blocks={blocks} onPlay={(index) => play(index)} />
+
+      <PersonalNoteSection
+        kind="resource"
+        slug={resource.slug}
+        title={resource.title}
+        href={withBase(`resources/${resource.slug}`, BASE)}
+        section={bookmarkSection}
+      />
     </>
   );
 }

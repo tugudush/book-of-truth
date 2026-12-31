@@ -4,6 +4,7 @@ import { createBrowserRouter, RouterProvider } from 'react-router';
 import { AppLayout } from './app/layout/AppLayout.tsx';
 import { BookmarksPage } from './app/routes/BookmarksPage.tsx';
 import { HomePage } from './app/routes/HomePage.tsx';
+import { NotesPage } from './app/routes/NotesPage.tsx';
 import { MessagePage } from './app/routes/MessagePage.tsx';
 import { NotFoundPage } from './app/routes/NotFoundPage.tsx';
 import { ResourcePage } from './app/routes/ResourcePage.tsx';
@@ -41,6 +42,7 @@ const router = createBrowserRouter(
         { index: true, element: <HomePage /> },
         { path: 'search', element: <SearchPage /> },
         { path: 'bookmarks', element: <BookmarksPage /> },
+        { path: 'notes', element: <NotesPage /> },
         { path: 'resources', element: <ResourcesPage /> },
         { path: 'resources/:slug', element: <ResourcePage /> },
         { path: 'pages/:slug', element: <MessagePage /> },

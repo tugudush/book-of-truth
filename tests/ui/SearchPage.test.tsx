@@ -3,9 +3,21 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SearchPage } from '../../src/app/routes/SearchPage.tsx';
 import { clearDataCache } from '../../src/lib/data.ts';
+import { BookmarksProvider } from '../../src/providers/BookmarksProvider.tsx';
+
+function renderSearch() {
+  return render(
+    <MemoryRouter initialEntries={[window.location.pathname + window.location.search]}>
+      <BookmarksProvider>
+        <SearchPage />
+      </BookmarksProvider>
+    </MemoryRouter>
+  );
+}
 
 function stubDataFetch(): void {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
@@ -21,19 +33,21 @@ function stubDataFetch(): void {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   clearDataCache();
   window.history.replaceState(null, '', '/search');
   stubDataFetch();
 });
 
 afterEach(() => {
+  localStorage.clear();
   vi.restoreAllMocks();
   window.history.replaceState(null, '', '/');
 });
 
 describe('SearchPage', () => {
   it('loads the index, searches, shows more, and syncs the URL', async () => {
-    render(<SearchPage />);
+    renderSearch();
     expect(await screen.findByText('1571 pages indexed.')).toBeInTheDocument();
 
     await userEvent.type(screen.getByLabelText('Search titles and text'), 'mercy');
@@ -53,7 +67,7 @@ describe('SearchPage', () => {
   });
 
   it('validates the date range and resets filters', async () => {
-    render(<SearchPage />);
+    renderSearch();
     await screen.findByText('1571 pages indexed.');
 
     fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2020-01-01' } });
@@ -79,7 +93,7 @@ describe('SearchPage', () => {
       '',
       '/search?type=bogus&from=nope&section=not-a-section&q=mercy'
     );
-    render(<SearchPage />);
+    renderSearch();
 
     const notice = await screen.findByText(
       /The content type filter in the URL was invalid and was ignored\./,
@@ -98,7 +112,7 @@ describe('SearchPage', () => {
     vi.restoreAllMocks();
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('nope', { status: 500 }));
 
-    render(<SearchPage />);
+    renderSearch();
     expect(await screen.findByText('Could not load the search index.')).toBeInTheDocument();
     expect(
       screen.getByText('Search is unavailable because the index could not be loaded.')
@@ -111,5 +125,82 @@ describe('SearchPage', () => {
     expect(
       await screen.findByText('1571 pages indexed.', {}, { timeout: 2000 })
     ).toBeInTheDocument();
+  });
+
+  it('searches personal notes and bookmark notes locally without fetching the archive index', async () => {
+    localStorage.setItem(
+      'bot-personal-notes',
+      JSON.stringify([
+        {
+          kind: 'page',
+          slug: 'm-sheep-77',
+          title: 'Message about the Harvest',
+          href: '/pages/m-sheep-77',
+          section: 'Volume I',
+          text: 'My zeppelinonia reflection from group study.',
+          createdAt: '2027-01-01T00:00:00.000Z',
+          updatedAt: '2027-01-01T00:00:00.000Z',
+        },
+      ])
+    );
+    localStorage.setItem(
+      'bot-bookmarks',
+      JSON.stringify([
+        {
+          kind: 'page',
+          slug: 'm-sheep-77',
+          title: 'Message about the Harvest',
+          href: '/pages/m-sheep-77',
+          note: 'Bookmark reminder about plowguard readings.',
+          savedAt: '2027-01-01T00:00:00.000Z',
+        },
+      ])
+    );
+
+    window.history.replaceState(null, '', '/search?scope=personal');
+    renderSearch();
+
+    expect(
+      await screen.findByText('Searching 1 personal note stored in this browser.')
+    ).toBeInTheDocument();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('From date')).toBeNull();
+
+    await userEvent.type(
+      screen.getByLabelText('Search personal notes and page titles'),
+      'zeppelinonia'
+    );
+    expect(await screen.findByText('1 result')).toBeInTheDocument();
+    expect(document.querySelector('.note-source-label')).toHaveTextContent('Personal note');
+    expect(screen.getByRole('link', { name: 'Message about the Harvest' })).toHaveAttribute(
+      'href',
+      '/pages/m-sheep-77'
+    );
+    expect(window.location.search).toContain('scope=personal');
+
+    // Personal note text is not indexed in the Bookmark notes scope (query stays applied).
+    await userEvent.click(screen.getByRole('button', { name: 'Bookmark notes' }));
+    expect(await screen.findByText('No results found.')).toBeInTheDocument();
+
+    const noteInput = screen.getByLabelText('Search bookmark notes and page titles');
+    await userEvent.clear(noteInput);
+    await userEvent.type(noteInput, 'plowguard');
+    expect(await screen.findByText('1 result')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        (_, el) =>
+          el?.tagName === 'P' && el.textContent === 'Bookmark reminder about plowguard readings.'
+      )
+    ).toBeInTheDocument();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+
+    // Switching to Archive for the first time triggers the archive index load.
+    await userEvent.click(screen.getByRole('button', { name: 'Archive' }));
+    expect(await screen.findByText('No results found.')).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText('Search titles and text'));
+    expect(
+      await screen.findByText('1571 pages indexed.', {}, { timeout: 2000 })
+    ).toBeInTheDocument();
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
   });
 });

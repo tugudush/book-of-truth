@@ -4,6 +4,7 @@ import {
   getBookmarksServerSnapshot,
   getBookmarksSnapshot,
   removeBookmarkEntry,
+  setBookmarkNoteEntry,
   subscribeBookmarks,
   toggleBookmarkEntry,
 } from '../lib/bookmarkStore.ts';
@@ -18,6 +19,7 @@ interface BookmarksContextValue {
   isBookmarked: (kind: BookmarkInput['kind'], slug: string) => boolean;
   toggle: (input: BookmarkInput) => boolean;
   remove: (kind: BookmarkInput['kind'], slug: string) => boolean;
+  setNote: (kind: BookmarkInput['kind'], slug: string, note: string) => boolean;
   clear: () => boolean;
 }
 
@@ -36,6 +38,7 @@ export function BookmarksProvider({ children }: { children: ReactNode }) {
       isBookmarked: (kind, slug) => checkBookmarked(entries, kind, slug),
       toggle: toggleBookmarkEntry,
       remove: removeBookmarkEntry,
+      setNote: setBookmarkNoteEntry,
       clear: clearBookmarkEntries,
     }),
     [entries]

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { BlockPlayButtons } from '../../components/BlockPlayButtons.tsx';
 import { BookmarkButton } from '../../components/BookmarkButton.tsx';
 import { ListenBar } from '../../components/ListenBar.tsx';
+import { PersonalNoteSection } from '../../components/PersonalNoteSection.tsx';
 import { recordLastReading } from '../../lib/lastReadingStore.ts';
 import { escHtml } from '../../lib/markdown.ts';
 import { withBase } from '../../lib/paths.ts';
@@ -182,6 +183,14 @@ export function MessagePage() {
       <article ref={articleRef} dangerouslySetInnerHTML={{ __html: page.bodyHtml }} />
 
       <BlockPlayButtons blocks={blocks} onPlay={(index) => play(index)} />
+
+      <PersonalNoteSection
+        kind="page"
+        slug={page.slug}
+        title={heading}
+        href={withBase(`pages/${page.slug}`, BASE)}
+        section={bookmarkSection}
+      />
 
       <nav className="pager">
         {neighbours.prev ? (

@@ -1,9 +1,11 @@
 import {
   BOOKMARKS_CHANGED_EVENT,
+  MAX_BOOKMARK_NOTE_LENGTH,
   BOOKMARKS_STORAGE_KEY,
   loadBookmarks,
   removeBookmark,
   saveBookmarks,
+  setBookmarkNote,
   toggleBookmark,
   type BookmarkEntry,
   type BookmarkInput,
@@ -84,6 +86,16 @@ function notify(): void {
 export function toggleBookmarkEntry(input: BookmarkInput): boolean {
   const storage = getBookmarkStorage();
   const { entries } = toggleBookmark(loadBookmarks(storage), input);
+  const ok = saveBookmarks(storage, entries);
+  if (ok) notify();
+  return ok;
+}
+
+export function setBookmarkNoteEntry(kind: BookmarkKind, slug: string, note: string): boolean {
+  if (note.trim().length > MAX_BOOKMARK_NOTE_LENGTH) return false;
+  const storage = getBookmarkStorage();
+  const current = loadBookmarks(storage);
+  const entries = setBookmarkNote(current, kind, slug, note);
   const ok = saveBookmarks(storage, entries);
   if (ok) notify();
   return ok;

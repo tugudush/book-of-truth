@@ -7,7 +7,11 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { APP_DATA_CLEARED_EVENT, THEME_STORAGE_KEY } from '../lib/appData.ts';
+import {
+  APP_DATA_CLEARED_EVENT,
+  APP_DATA_UPDATED_EVENT,
+  THEME_STORAGE_KEY,
+} from '../lib/appData.ts';
 
 export type ThemePref = 'light' | 'dark' | 'system';
 
@@ -68,7 +72,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       }
     };
     window.addEventListener(APP_DATA_CLEARED_EVENT, onDataCleared);
-    return () => window.removeEventListener(APP_DATA_CLEARED_EVENT, onDataCleared);
+    window.addEventListener(APP_DATA_UPDATED_EVENT, onDataCleared);
+    return () => {
+      window.removeEventListener(APP_DATA_CLEARED_EVENT, onDataCleared);
+      window.removeEventListener(APP_DATA_UPDATED_EVENT, onDataCleared);
+    };
   }, []);
 
   const setPref = useCallback((next: ThemePref) => {
