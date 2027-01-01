@@ -29,7 +29,7 @@ under `public/data/`). Both output folders are generated and git-ignored.
 Includes full-text client-side search (`/search`) with phrase matching, content/section filters, date-range filtering, and
 incremental results, plus **notes search scopes** (`Archive` / `My notes` / `Bookmark notes`, `?scope=personal` or
 `?scope=bookmarks`) that search your browser-local notes with the same phrase/exact matching and kind/section filters —
-without downloading the archive search index; local browser bookmarks (`/bookmarks`) stored in `localStorage` with optional **bookmark notes**,
+without downloading the archive search index; local browser bookmarks (`/bookmarks`) stored in `localStorage` with optional **bookmark notes** (bookmarking a message or resource immediately saves it and opens a small prompt where you can enter and save a note, or Skip/Escape to keep it without one),
 note/title — or section — search, and an All / Messages / Resources filter, **personal notes** you write on message or
 resource pages and browse on the **Notes** page (`/notes`, a badge in the header shows their count), a **Reading position**
 card on the home page that automatically remembers and resumes the last message or resource read (`bot-last-reading` in
