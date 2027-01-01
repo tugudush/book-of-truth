@@ -326,6 +326,21 @@ ul.toc li {
   align-items: baseline;
 }
 
+ul.toc .toc-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.8rem;
+  min-width: 0;
+}
+
+ul.toc .toc-read-link {
+  font-family: system-ui, sans-serif;
+  font-size: 0.78rem;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
 ul.toc .num {
   font-family: system-ui, sans-serif;
   font-size: 0.75rem;

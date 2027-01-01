@@ -1,5 +1,5 @@
 // Sync static binary assets (PDF downloads and extracted resource images) into public/resources/
-// so Astro dev and build serve them without duplicating binaries in git.
+// so Vite dev and build serve them without duplicating binaries in git.
 import { mkdir, readdir, stat, copyFile, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';

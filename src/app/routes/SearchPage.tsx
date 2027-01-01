@@ -25,6 +25,16 @@ import { useBookmarks } from '../../providers/BookmarksProvider.tsx';
 const BATCH_SIZE = 50;
 const DEBOUNCE_MS = 150;
 
+function downloadMetaLinks(entry: SearchEntry, isArchive: boolean) {
+  if (!isArchive || !entry.download) return null;
+  return (
+    <>
+      {' · '}
+      <Link to={searchEntryRoute(entry, '/')}>Open resource page</Link>
+    </>
+  );
+}
+
 type ContentType = 'all' | 'page' | 'resource';
 
 interface SearchFiltersState {
@@ -497,6 +507,7 @@ export function SearchPage() {
                 ) : null}
                 {entry.section}
                 {entry.date ? ` · ${entry.date}` : ''}
+                {downloadMetaLinks(entry, isArchive)}
               </p>
               <p
                 dangerouslySetInnerHTML={{

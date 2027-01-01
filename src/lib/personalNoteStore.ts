@@ -3,6 +3,7 @@ import {
   PERSONAL_NOTES_CHANGED_EVENT,
   PERSONAL_NOTES_STORAGE_KEY,
   loadPersonalNotes,
+  readPersonalNotesStorage,
   removePersonalNote,
   savePersonalNotes,
   upsertPersonalNote,
@@ -89,7 +90,9 @@ export function upsertPersonalNoteEntry(input: PersonalNoteDraft): boolean {
   const text = input.text.trim();
   if (!text || text.length > MAX_PERSONAL_NOTE_LENGTH) return false;
   const storage = getPersonalNoteStorage();
-  const entries = upsertPersonalNote(loadPersonalNotes(storage), input);
+  const read = readPersonalNotesStorage(storage);
+  if (!read.ok) return false;
+  const entries = upsertPersonalNote(read.value, input);
   const ok = savePersonalNotes(storage, entries);
   if (ok) notifyPersonalNotesChanged();
   return ok;
@@ -97,7 +100,9 @@ export function upsertPersonalNoteEntry(input: PersonalNoteDraft): boolean {
 
 export function removePersonalNoteEntry(id: string): boolean {
   const storage = getPersonalNoteStorage();
-  const ok = savePersonalNotes(storage, removePersonalNote(loadPersonalNotes(storage), id));
+  const read = readPersonalNotesStorage(storage);
+  if (!read.ok) return false;
+  const ok = savePersonalNotes(storage, removePersonalNote(read.value, id));
   if (ok) notifyPersonalNotesChanged();
   return ok;
 }

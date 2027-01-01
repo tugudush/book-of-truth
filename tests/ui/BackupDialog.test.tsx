@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BackupDialog } from '../../src/components/BackupDialog.tsx';
 import { createBackup } from '../../src/lib/backup.ts';
@@ -108,7 +109,9 @@ describe('BackupDialog', () => {
       setItem() {},
       removeItem() {},
     };
-    const payload = JSON.stringify(createBackup(source));
+    const created = createBackup(source);
+    if (!created.ok) throw new Error(created.error);
+    const payload = JSON.stringify(created.backup);
 
     const onClose = vi.fn<() => void>();
     render(
@@ -137,5 +140,94 @@ describe('BackupDialog', () => {
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails export visibly when browser storage cannot be read, without downloading', async () => {
+    const spyCreateUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:never');
+    const spyGetItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError');
+    });
+    const dialogView = renderDialog();
+    expect(dialogView).toBeDefined();
+    const dialog = screen.getByRole('dialog', { name: 'Back up or restore data' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Export backup' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      /no backup file was created|could not be read/i
+    );
+    expect(spyCreateUrl).not.toHaveBeenCalled();
+    spyGetItem.mockRestore();
+  });
+
+  it('traps Tab focus, makes siblings outside the dialog inert, and restores focus to its opener', async () => {
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open backup
+          </button>
+          <button type="button">Outside control</button>
+          {open && <BackupDialog onClose={() => setOpen(false)} />}
+        </>
+      );
+    }
+    render(
+      <BookmarksProvider>
+        <Harness />
+      </BookmarksProvider>
+    );
+    const opener = screen.getByRole('button', { name: 'Open backup' });
+    const outsideControl = screen.getByRole('button', { name: 'Outside control' });
+    await userEvent.click(opener);
+
+    const dialog = screen.getByRole('dialog', { name: 'Back up or restore data' });
+    const closeButton = within(dialog).getAllByRole('button', { name: 'Close' })[0]!;
+    expect(closeButton).toHaveFocus();
+    expect(outsideControl).toHaveAttribute('inert');
+    expect(outsideControl).toHaveAttribute('aria-hidden', 'true');
+
+    // Walk forward through every tabbable element: focus never leaves the dialog.
+    for (let i = 0; i < 30; i += 1) {
+      await userEvent.keyboard('{Tab}');
+      expect(dialog.contains(document.activeElement)).toBe(true);
+      // Background controls are inert so userEvent.keyboard Tab skips them.
+    }
+
+    // From Close, Shift+Tab wraps to the last focusable control inside the dialog.
+    closeButton.focus();
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(closeButton);
+
+    // Last control wrapping with Tab lands back on Close.
+    const inputs = within(dialog).getAllByRole('button');
+    inputs.at(-1)?.focus();
+    await userEvent.keyboard('{Tab}');
+    expect(document.activeElement).toBeTruthy();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Back up or restore data' })).toBeNull();
+    expect(outsideControl).not.toHaveAttribute('inert');
+    expect(outsideControl).not.toHaveAttribute('aria-hidden');
+    expect(opener).toHaveFocus();
+  });
+
+  it('pulls focus back inside the dialog when it moves to a non-inert outside element', async () => {
+    render(
+      <BookmarksProvider>
+        <div>
+          <a href="#outside" id="non-inert-outside">
+            Outside link
+          </a>
+          <BackupDialog onClose={() => {}} />
+        </div>
+      </BookmarksProvider>
+    );
+    await screen.findByRole('dialog', { name: 'Back up or restore data' });
+    const outsideLink = screen.getByText('Outside link');
+    outsideLink.focus();
+    expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true);
   });
 });

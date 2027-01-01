@@ -1,7 +1,12 @@
-import { test } from 'vitest';
+import { afterEach, test } from 'vitest';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
+// @ts-expect-error plain ESM script without declarations
+import { buildData } from '../scripts/build-data.mjs';
+import { pathToFileURL as pathToFileUrl } from 'node:url';
 import { localiseBodyHtml, resolveExternalUrl, withBase } from '../src/lib/paths.ts';
 import {
   extractResourceBodyMarkdown,
@@ -178,4 +183,256 @@ test('search index mirrors page and resource entries with __BASE__ hrefs', () =>
   for (const entry of parsed) {
     assert.equal(entry.href, `__BASE__/resources/${entry.slug}`);
   }
+});
+
+const tempDirs: string[] = [];
+
+afterEach(async () => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()!;
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+});
+
+interface FixtureOptions {
+  pages: Array<{ slug: string; title: string; text: string }>;
+  resources?: Array<{ id: number; slug: string; title: string }>;
+}
+
+async function writeFixtureArchive(root: string, fixture: FixtureOptions): Promise<void> {
+  const dataDir = path.join(root, 'data');
+  await mkdir(dataDir, { recursive: true });
+  const msg = {
+    intro: {
+      slug: fixture.pages[0]!.slug,
+      title: fixture.pages[0]!.title,
+      url: 'https://example.test',
+      bodyHtml: `<p>${fixture.pages[0]!.text}</p>`,
+      bodyText: fixture.pages[0]!.text,
+      kind: 'intro',
+    },
+    source: 'https://example.test',
+    fetchedAt: '2026-12-14T00:00:00.000Z',
+    builtAt: '2026-12-14T00:00:00.000Z',
+    counts: { pages: fixture.pages.length },
+    sections: [
+      {
+        id: 1,
+        slug: 'volume-i',
+        title: 'Volume I',
+        groups: [
+          {
+            id: 1,
+            slug: 'group-1',
+            title: 'Group 1',
+            order: 1,
+            pages: fixture.pages.slice(1).map((p, index) => ({
+              number: index + 1,
+              title: p.title,
+              slug: p.slug,
+              url: 'https://example.test',
+              bodyHtml: `<p>${p.text}</p>`,
+              bodyText: p.text,
+              sectionSlug: 'volume-i',
+              sectionTitle: 'Volume I',
+              groupSlug: 'group-1',
+              groupTitle: 'Group 1',
+            })),
+          },
+        ],
+      },
+    ],
+  };
+  const resources = (fixture.resources ?? []).map((r) => ({
+    ...r,
+    category: 'Seal',
+    description: `Description of ${r.slug}`,
+    file: { path: `/assets/${r.slug}.pdf`, name: `${r.slug}.pdf` },
+  }));
+  await writeFile(path.join(dataDir, 'messages.json'), JSON.stringify(msg), 'utf8');
+  await writeFile(
+    path.join(dataDir, 'resources.json'),
+    JSON.stringify({ count: resources.length, resources }),
+    'utf8'
+  );
+}
+
+async function snapshotTree(dir: string): Promise<Record<string, string>> {
+  if (!existsSync(dir)) return {};
+  const out: Record<string, string> = {};
+  async function walk(current: string, rel: string): Promise<void> {
+    for (const entry of await readdir(current, { withFileTypes: true })) {
+      const childRel = rel ? `${rel}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) await walk(path.join(current, entry.name), childRel);
+      else out[childRel] = await readFile(path.join(current, entry.name), 'utf8');
+    }
+  }
+  await walk(dir, '');
+  return out;
+}
+
+test('interrupted build-data runs never remove, truncate, or partially update public data', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'bot-data-interrupt-'));
+  tempDirs.push(root);
+  const outDir = path.join(root, 'public', 'data');
+  await writeFixtureArchive(root, {
+    pages: [
+      { slug: 'intro', title: 'v1 intro', text: 'version one' },
+      { slug: 'a', title: 'v1 alpha', text: 'alpha one' },
+      { slug: 'b', title: 'v1 beta', text: 'beta one' },
+    ],
+    resources: [{ id: 1, slug: 'r1', title: 'Seal of the Living God' }],
+  });
+  await buildData({ rootDir: root, resourceMdDir: path.join(root, 'missing-md'), quiet: true });
+  const before = await snapshotTree(outDir);
+  assert.ok(Object.keys(before).length > 0);
+
+  for (const hookName of ['beforeComplete', 'beforePublish'] as const) {
+    const hook = {
+      [hookName]: async () => {
+        assert.deepEqual(await snapshotTree(outDir), before);
+        throw new Error(`Simulated crash in ${hookName}`);
+      },
+    };
+    await assert.rejects(
+      buildData({
+        rootDir: root,
+        resourceMdDir: path.join(root, 'missing-md'),
+        quiet: true,
+        ...hook,
+      }),
+      /Simulated crash/
+    );
+    assert.deepEqual(await snapshotTree(outDir), before);
+    assert.deepEqual((await readdir(path.join(root, 'public'))).sort(), ['data']);
+  }
+});
+
+test('concurrent build-data runs serialize cleanly and remove only truly obsolete files', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'bot-data-concurrent-'));
+  tempDirs.push(root);
+  const outDir = path.join(root, 'public', 'data');
+  const fixtureA: FixtureOptions = {
+    pages: [
+      { slug: 'intro', title: 'A intro', text: 'TokenAlphaOnly alphaBody' },
+      { slug: 'shared', title: 'A shared', text: 'TokenAlphaOnly alphaBody' },
+      { slug: 'only-a', title: 'A unique', text: 'TokenAlphaOnly alphaBody' },
+    ],
+    resources: [
+      { id: 1, slug: 'r-a', title: 'TokenAlphaOnly resource' },
+      { id: 2, slug: 'r-both', title: 'Shared resource' },
+    ],
+  };
+  const fixtureB: FixtureOptions = {
+    pages: [
+      { slug: 'intro', title: 'B intro', text: 'TokenBravoOnly bravoBody' },
+      { slug: 'shared', title: 'B shared', text: 'TokenBravoOnly bravoBody' },
+    ],
+    resources: [{ id: 10, slug: 'r-both', title: 'TokenBravoOnly resource' }],
+  };
+
+  await writeFixtureArchive(root, fixtureA);
+  await buildData({ rootDir: root, resourceMdDir: path.join(root, 'missing-md'), quiet: true });
+  assert.ok(existsSync(path.join(outDir, 'pages', 'only-a.json')));
+
+  const fixtureBRoot = path.join(root, 'run-b');
+  await writeFixtureArchive(fixtureBRoot, fixtureB);
+
+  const stopSignal = { stop: false };
+  const readErrors: unknown[] = [];
+  const reader = (async () => {
+    for (;;) {
+      if (stopSignal.stop) break;
+      try {
+        for (const rel of ['manifest.json', 'search-index.json', 'resources/index.json']) {
+          JSON.parse(await readFile(path.join(outDir, rel), 'utf8'));
+        }
+      } catch (error) {
+        readErrors.push(error);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+  })();
+
+  try {
+    const published = await Promise.all([
+      buildData({
+        rootDir: fixtureBRoot,
+        resourceMdDir: path.join(root, 'missing-md'),
+        outDir,
+        quiet: true,
+      }),
+      buildData({
+        rootDir: fixtureBRoot,
+        resourceMdDir: path.join(root, 'missing-md'),
+        outDir,
+        quiet: true,
+      }),
+    ]);
+    assert.equal(published[0]?.pages, 2);
+    assert.equal(published[1]?.resources, 1);
+  } finally {
+    stopSignal.stop = true;
+    await reader;
+  }
+
+  assert.deepEqual(readErrors, []);
+  assert.deepEqual((await readdir(path.join(root, 'public'))).sort(), ['data']);
+  assert.ok(!existsSync(path.join(outDir, 'pages', 'only-a.json')));
+  assert.ok(existsSync(path.join(outDir, 'pages', 'shared.json')));
+
+  // Re-publishing identical data must not rewrite unchanged payload files.
+  const pageStatBefore = await readFile(path.join(outDir, 'pages', 'shared.json'), 'utf8');
+  await writeFile(path.join(outDir, 'pages', 'obsolete.json'), '{"stale":true}', 'utf8');
+  await buildData({
+    rootDir: fixtureBRoot,
+    resourceMdDir: path.join(root, 'missing-md'),
+    outDir,
+    quiet: true,
+  });
+  assert.equal(await readFile(path.join(outDir, 'pages', 'shared.json'), 'utf8'), pageStatBefore);
+  assert.ok(!existsSync(path.join(outDir, 'pages', 'obsolete.json')));
+});
+
+test('separate Node worker processes coordinate builds without lock contention failures', async () => {
+  const { execFile } = await import('node:child_process');
+  const { promisify } = await import('node:util');
+  const runFile = promisify(execFile);
+
+  const root = await mkdtemp(path.join(tmpdir(), 'bot-data-workers-'));
+  tempDirs.push(root);
+  await writeFixtureArchive(root, {
+    pages: [
+      { slug: 'intro', title: 'Worker intro', text: 'Hello worker intro' },
+      { slug: 'one', title: 'Message one', text: 'Hello worker body one' },
+    ],
+    resources: [{ id: 1, slug: 'seal', title: 'Seal of the Living God' }],
+  });
+  await writeFixtureArchive(path.join(root, 'second'), {
+    pages: [{ slug: 'intro', title: 'Worker intro B', text: 'Hello worker B intro' }],
+  });
+
+  const scriptPath = path.resolve('scripts/build-data.mjs');
+  const runArgs = (srcRoot: string) => [
+    '--input-type=module',
+    '-e',
+    `import { buildData } from ${JSON.stringify(pathToFileUrl(scriptPath))}; await buildData({ rootDir: ${JSON.stringify(srcRoot)}, outDir: ${JSON.stringify(path.join(root, 'shared-out', 'data'))}, quiet: true });`,
+  ];
+
+  const runs = await Promise.all([
+    runFile(process.execPath, runArgs(root)),
+    runFile(process.execPath, runArgs(path.join(root, 'second'))),
+    runFile(process.execPath, runArgs(root)),
+  ]);
+  assert.equal(runs.length, 3);
+
+  const outDir = path.join(root, 'shared-out', 'data');
+  const manifest = JSON.parse(await readFile(path.join(outDir, 'manifest.json'), 'utf8')) as {
+    pages: Array<{ slug: string }>;
+  };
+  assert.ok(manifest.pages.length === 1 || manifest.pages.length === 2);
+  for (const p of manifest.pages) {
+    JSON.parse(await readFile(path.join(outDir, 'pages', `${p.slug}.json`), 'utf8'));
+  }
+  assert.deepEqual(await readdir(path.join(root, 'shared-out')), ['data']);
 });

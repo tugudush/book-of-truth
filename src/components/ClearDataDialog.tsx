@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
+import { useModalDialog } from '../lib/useModalDialog.ts';
 import {
   DATA_CATEGORIES,
-  clearAppData,
+  clearAppDataWithAudio,
   getAppDataSummary,
   notifyAppDataCleared,
   type AppDataSummary,
   type DataCategory,
 } from '../lib/appData.ts';
+import { createMossAudioCache } from '../lib/tts/moss/cache.ts';
 
 interface CategoryMeta {
   label: string;
@@ -48,27 +50,27 @@ const CATEGORY_META: Record<DataCategory, CategoryMeta> = {
 interface ClearDataDialogProps {
   onClose: () => void;
   onCleared?: (categories: readonly DataCategory[]) => void;
+  clearAudioCache?: () => Promise<boolean>;
 }
 
 type Phase = 'select' | 'confirm' | 'done' | 'failed';
+type FailureKind = 'storage' | 'audio' | 'both' | null;
 
-export function ClearDataDialog({ onClose, onCleared }: ClearDataDialogProps) {
+const defaultClearAudioCache = (): Promise<boolean> => createMossAudioCache().clear();
+
+export function ClearDataDialog({
+  onClose,
+  onCleared,
+  clearAudioCache = defaultClearAudioCache,
+}: ClearDataDialogProps) {
   const [selected, setSelected] = useState<Set<DataCategory>>(() => new Set(DATA_CATEGORIES));
   const [summary, setSummary] = useState<AppDataSummary>(() => getAppDataSummary());
   const [phase, setPhase] = useState<Phase>('select');
+  const [clearing, setClearing] = useState(false);
+  const [failureKind, setFailureKind] = useState<FailureKind>(null);
   const [cleared, setCleared] = useState<readonly DataCategory[]>([]);
   const closeRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    closeRef.current?.focus();
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.stopPropagation();
-      onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  const dialogRef = useModalDialog({ onClose, initialFocusRef: closeRef });
 
   const toggle = (category: DataCategory) => {
     setSelected((prev) => {
@@ -88,16 +90,32 @@ export function ClearDataDialog({ onClose, onCleared }: ClearDataDialogProps) {
     if (selectAllRef.current) selectAllRef.current.indeterminate = someSelected;
   }, [someSelected]);
 
-  const handleClear = () => {
-    const result = clearAppData(chosen);
-    notifyAppDataCleared(result.ok ? result.cleared : chosen);
-    onCleared?.(chosen);
-    if (!result.ok) {
-      setPhase('failed');
-      return;
+  const handleClear = async () => {
+    if (clearing) return;
+    const targets = [...chosen];
+    setClearing(true);
+    setFailureKind(null);
+    try {
+      const result = await clearAppDataWithAudio(targets, clearAudioCache);
+      notifyAppDataCleared(targets);
+      onCleared?.(targets);
+      setSummary(getAppDataSummary());
+      if (!result.ok) {
+        setFailureKind(
+          !result.storageOk && result.audioCacheCleared === false
+            ? 'both'
+            : !result.storageOk
+              ? 'storage'
+              : 'audio'
+        );
+        setPhase('failed');
+        return;
+      }
+      setCleared(targets);
+      setPhase('done');
+    } finally {
+      setClearing(false);
     }
-    setCleared(chosen);
-    setPhase('done');
   };
 
   return (
@@ -109,7 +127,14 @@ export function ClearDataDialog({ onClose, onCleared }: ClearDataDialogProps) {
         className="clear-dialog-backdrop"
         onClick={onClose}
       />
-      <div role="dialog" aria-modal="true" aria-label="Clear app data" className="clear-dialog">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Clear app data"
+        className="clear-dialog"
+      >
         <div className="clear-dialog-header">
           <h2>Clear app data</h2>
           <button
@@ -206,11 +231,21 @@ export function ClearDataDialog({ onClose, onCleared }: ClearDataDialogProps) {
               </p>
             </div>
             <div className="clear-dialog-footer">
-              <button type="button" className="btn-subtle" onClick={() => setPhase('select')}>
+              <button
+                type="button"
+                className="btn-subtle"
+                disabled={clearing}
+                onClick={() => setPhase('select')}
+              >
                 Back
               </button>
-              <button type="button" className="btn-subtle btn-danger solid" onClick={handleClear}>
-                Yes, clear data
+              <button
+                type="button"
+                className="btn-subtle btn-danger solid"
+                disabled={clearing}
+                onClick={() => void handleClear()}
+              >
+                {clearing ? 'Clearing…' : 'Yes, clear data'}
               </button>
             </div>
           </>
@@ -235,10 +270,19 @@ export function ClearDataDialog({ onClose, onCleared }: ClearDataDialogProps) {
         {phase === 'failed' && (
           <>
             <div className="clear-dialog-body">
-              <h3 className="clear-phase-title">Data could not be cleared</h3>
+              <h3 className="clear-phase-title">Data could not be fully cleared</h3>
               <p role="alert" className="clear-warning">
-                This browser blocked local storage, so some selected data may still be stored. Allow
-                site data for this page or leave private browsing, then try again.
+                {failureKind === 'audio'
+                  ? 'Browser settings and saved data were cleared, but cached MOSS audio could not be removed from this device.'
+                  : failureKind === 'both'
+                    ? 'Some items in browser storage and cached MOSS audio could not be removed from this device.'
+                    : 'This browser blocked local storage, so some selected data may still be stored. Allow site data for this page or leave private browsing, then try again.'}{' '}
+                {failureKind !== 'storage' ? (
+                  <>
+                    Close other tabs on this site that may be using audio or storage, then close
+                    this dialog and clear Read-aloud settings again.
+                  </>
+                ) : null}
               </p>
             </div>
             <div className="clear-dialog-footer">

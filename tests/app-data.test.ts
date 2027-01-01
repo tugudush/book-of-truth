@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { clearAppData, getAppDataSummary } from '../src/lib/appData.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { clearAppData, clearAppDataWithAudio, getAppDataSummary } from '../src/lib/appData.ts';
 import type { StorageLike } from '../src/lib/bookmarks.ts';
 import {
   TTS_AUTO_NEXT_KEY,
@@ -166,5 +166,53 @@ describe('app data summary and clearing', () => {
     };
     const result = clearAppData(['theme'], { local: failing, session: null });
     expect(result.ok).toBe(false);
+  });
+
+  it('awaits the audio cache clear result and reports a partial failure when audio clearing fails', async () => {
+    const { local, session } = seedStorage();
+    let settleCache!: (ok: boolean) => void;
+    const audioPromise = new Promise<boolean>((resolve) => {
+      settleCache = resolve;
+    });
+    let settled = false;
+    const run = clearAppDataWithAudio(['speech'], () => audioPromise, {
+      local,
+      session,
+    }).then((result) => {
+      settled = true;
+      return result;
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(settled).toBe(false);
+    expect(local.getItem(TTS_ENGINE_KEY)).toBeNull();
+
+    settleCache(false);
+    const result = await run;
+    expect(result).toEqual({
+      ok: false,
+      cleared: ['speech'],
+      storageOk: true,
+      audioCacheCleared: false,
+    });
+
+    const skippedCache = vi.fn<() => Promise<boolean>>(async () => true);
+    const selective = await clearAppDataWithAudio(['theme'], skippedCache, { local, session });
+    expect(selective.ok).toBe(true);
+    expect(selective.audioCacheCleared).toBeNull();
+    expect(skippedCache).not.toHaveBeenCalled();
+  });
+
+  it('catches rejected audio-cache promises instead of reporting success', async () => {
+    const { local, session } = seedStorage();
+    const result = await clearAppDataWithAudio(
+      ['speech'],
+      async () => {
+        throw new Error('IndexedDB unavailable');
+      },
+      { local, session }
+    );
+    expect(result.ok).toBe(false);
+    expect(result.audioCacheCleared).toBe(false);
   });
 });

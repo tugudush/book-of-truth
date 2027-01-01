@@ -6,22 +6,22 @@ import {
 } from './appData.ts';
 import {
   bookmarkKey,
-  loadBookmarks,
   parseBookmarkEntry,
+  readBookmarksStorage,
   saveBookmarks,
   type BookmarkEntry,
   type StorageLike,
 } from './bookmarks.ts';
 import {
   clearLastReading,
-  loadLastReading,
   parseLastReading,
+  readLastReadingStorage,
   saveLastReading,
   type LastReadingEntry,
 } from './lastReading.ts';
 import {
-  loadPersonalNotes,
   parsePersonalNote,
+  readPersonalNotesStorage,
   savePersonalNotes,
   type PersonalNote,
 } from './personalNotes.ts';
@@ -70,6 +70,8 @@ export type ParseBackupResult =
   | { ok: true; backup: BackupFile; warnings: string[] }
   | { ok: false; error: string };
 
+export type CreateBackupResult = { ok: true; backup: BackupFile } | { ok: false; error: string };
+
 export type ImportMode = 'merge' | 'replace';
 
 export interface ImportFailure {
@@ -112,11 +114,12 @@ function defaultLocalStorage(): StorageLike | null {
   }
 }
 
-function readKey(storage: StorageLike | null, key: string): string | null {
-  if (!storage) return null;
+function readKey(storage: StorageLike | null, key: string, strict = false): string | null {
+  if (!storage) throw new Error('Storage unavailable');
   try {
     return storage.getItem(key);
-  } catch {
+  } catch (error) {
+    if (strict) throw error;
     return null;
   }
 }
@@ -137,42 +140,78 @@ function toOptionalText(value: string | null): string | null {
   return trimmed ? trimmed : null;
 }
 
+/**
+ * Reads every category strictly enough that blocked storage or corrupt saved
+ * lists cannot silently produce an empty backup file.
+ */
 export function createBackup(
   local: StorageLike | null = defaultLocalStorage(),
   now: Date = new Date()
-): BackupFile {
-  const engineRaw = readKey(local, TTS_ENGINE_KEY);
-  const rateRaw = readKey(local, TTS_RATE_KEY);
-  const rateNumber = rateRaw === null ? null : Number(rateRaw);
-  const autoNextRaw = readKey(local, TTS_AUTO_NEXT_KEY);
-  const themeRaw = readKey(local, THEME_STORAGE_KEY);
-  const mossModelRaw = readKey(local, TTS_MOSS_MODEL_KEY);
+): CreateBackupResult {
+  const bookmarks = readBookmarksStorage(local);
+  const personalNotes = readPersonalNotesStorage(local);
+  const lastReading = readLastReadingStorage(local);
 
-  return {
-    format: BACKUP_FORMAT,
-    version: BACKUP_SCHEMA_VERSION,
-    exportedAt: now.toISOString(),
-    data: {
-      bookmarks: loadBookmarks(local),
-      personalNotes: loadPersonalNotes(local),
-      lastReading: loadLastReading(local),
-      speech: {
-        engine: isSpeechEngineKind(engineRaw) ? engineRaw : null,
-        voiceUri: toOptionalText(readKey(local, TTS_VOICE_KEY)),
-        rate:
-          rateNumber !== null &&
-          Number.isFinite(rateNumber) &&
-          rateNumber >= MIN_SPEECH_RATE &&
-          rateNumber <= MAX_SPEECH_RATE
-            ? rateNumber
-            : null,
-        autoNext: autoNextRaw === 'on' ? true : autoNextRaw === 'off' ? false : null,
-        mossVoice: toOptionalText(readKey(local, TTS_MOSS_VOICE_KEY)),
-        mossModel: isMossModelKey(mossModelRaw) ? mossModelRaw : null,
+  const unreadable: DataCategory[] = [];
+  if (!bookmarks.ok) unreadable.push('bookmarks');
+  if (!personalNotes.ok) unreadable.push('personalNotes');
+  if (!lastReading.ok) unreadable.push('lastReading');
+
+  try {
+    if (!local) throw new Error('Storage unavailable');
+    const engineRaw = readKey(local, TTS_ENGINE_KEY, true);
+    const voiceRaw = readKey(local, TTS_VOICE_KEY, true);
+    const rateRaw = readKey(local, TTS_RATE_KEY, true);
+    const autoNextRaw = readKey(local, TTS_AUTO_NEXT_KEY, true);
+    const mossVoiceRaw = readKey(local, TTS_MOSS_VOICE_KEY, true);
+    const mossModelRaw = readKey(local, TTS_MOSS_MODEL_KEY, true);
+    const themeRaw = readKey(local, THEME_STORAGE_KEY, true);
+    const rateNumber = rateRaw === null ? null : Number(rateRaw);
+
+    if (unreadable.length > 0) {
+      return {
+        ok: false,
+        error: `Could not create an export because saved data could not be read: ${unreadable.join(
+          ', '
+        )}. Your browser data has not been changed. Check site-data permissions or restore/clear the affected data, then try again.`,
+      };
+    }
+
+    return {
+      ok: true,
+      backup: {
+        format: BACKUP_FORMAT,
+        version: BACKUP_SCHEMA_VERSION,
+        exportedAt: now.toISOString(),
+        data: {
+          bookmarks: bookmarks.ok ? bookmarks.value : [],
+          personalNotes: personalNotes.ok ? personalNotes.value : [],
+          lastReading: lastReading.ok ? lastReading.value : null,
+          speech: {
+            engine: isSpeechEngineKind(engineRaw) ? engineRaw : null,
+            voiceUri: toOptionalText(voiceRaw),
+            rate:
+              rateNumber !== null &&
+              Number.isFinite(rateNumber) &&
+              rateNumber >= MIN_SPEECH_RATE &&
+              rateNumber <= MAX_SPEECH_RATE
+                ? rateNumber
+                : null,
+            autoNext: autoNextRaw === 'on' ? true : autoNextRaw === 'off' ? false : null,
+            mossVoice: toOptionalText(mossVoiceRaw),
+            mossModel: isMossModelKey(mossModelRaw) ? mossModelRaw : null,
+          },
+          theme: themeRaw === 'light' || themeRaw === 'dark' ? themeRaw : null,
+        },
       },
-      theme: themeRaw === 'light' || themeRaw === 'dark' ? themeRaw : null,
-    },
-  };
+    };
+  } catch {
+    return {
+      ok: false,
+      error:
+        'Browser storage could not be read completely, so no backup file was created. Your data has not been changed; allow site storage (or leave private browsing) and try again.',
+    };
+  }
 }
 
 export function serializeBackup(backup: BackupFile): string {
@@ -354,6 +393,16 @@ export function parseBackup(raw: unknown): ParseBackupResult {
   if (!isRecord(raw.data)) {
     return { ok: false, error: 'The backup file is damaged: the data section is missing.' };
   }
+  const dataSection = raw.data;
+  const missingFields = DATA_CATEGORIES.filter((field) => !(field in dataSection));
+  if (missingFields.length > 0) {
+    return {
+      ok: false,
+      error: `The backup file is incomplete (missing ${missingFields
+        .map((field) => `"${field}"`)
+        .join(', ')}). No existing data will be changed.`,
+    };
+  }
 
   const warnings: string[] = [];
   const bookmarks = validateBookmarks(raw.data.bookmarks, warnings);
@@ -444,15 +493,21 @@ export function applyBackupImport(
     if (mode === 'replace') {
       recordFailure(failures, 'bookmarks', saveBookmarks(local, data.bookmarks), 'write');
     } else {
-      const existing = loadBookmarks(local);
-      const existingKeys = new Set(existing.map((e) => bookmarkKey(e.kind, e.slug)));
-      const additions = data.bookmarks.filter(
-        (entry) => !existingKeys.has(bookmarkKey(entry.kind, entry.slug))
-      );
-      addedBookmarks = additions.length;
-      if (additions.length > 0) {
-        const merged = [...existing, ...additions].sort(compareSavedAtDesc);
-        recordFailure(failures, 'bookmarks', saveBookmarks(local, merged), 'write');
+      const existingResult = readBookmarksStorage(local);
+      if (!existingResult.ok) {
+        recordFailure(failures, 'bookmarks', false, 'write');
+      } else {
+        const existing = existingResult.value;
+        const existingKeys = new Set(existing.map((e) => bookmarkKey(e.kind, e.slug)));
+        const additions = data.bookmarks.filter(
+          (entry) => !existingKeys.has(bookmarkKey(entry.kind, entry.slug))
+        );
+        if (additions.length > 0) {
+          const merged = [...existing, ...additions].sort(compareSavedAtDesc);
+          const ok = saveBookmarks(local, merged);
+          recordFailure(failures, 'bookmarks', ok, 'write');
+          if (ok) addedBookmarks = additions.length;
+        }
       }
     }
   }
@@ -466,26 +521,29 @@ export function applyBackupImport(
         data.personalNotes.length === 0 ? 'remove' : 'write'
       );
     } else {
-      const byId = new Map(loadPersonalNotes(local).map((note) => [note.id, note]));
-      let changed = false;
-      for (const note of data.personalNotes) {
-        const current = byId.get(note.id);
-        if (!current) {
-          byId.set(note.id, note);
-          addedPersonalNotes += 1;
-          changed = true;
-        } else if (Date.parse(note.updatedAt) > Date.parse(current.updatedAt)) {
-          byId.set(note.id, note);
-          changed = true;
+      const currentResult = readPersonalNotesStorage(local);
+      if (!currentResult.ok) {
+        recordFailure(failures, 'personalNotes', false, 'write');
+      } else {
+        const byId = new Map(currentResult.value.map((note) => [note.id, note]));
+        let pendingAdded = 0;
+        let changed = false;
+        for (const note of data.personalNotes) {
+          const current = byId.get(note.id);
+          if (!current) {
+            byId.set(note.id, note);
+            pendingAdded += 1;
+            changed = true;
+          } else if (Date.parse(note.updatedAt) > Date.parse(current.updatedAt)) {
+            byId.set(note.id, note);
+            changed = true;
+          }
         }
-      }
-      if (changed) {
-        recordFailure(
-          failures,
-          'personalNotes',
-          savePersonalNotes(local, [...byId.values()]),
-          'write'
-        );
+        if (changed) {
+          const ok = savePersonalNotes(local, [...byId.values()]);
+          recordFailure(failures, 'personalNotes', ok, 'write');
+          if (ok) addedPersonalNotes = pendingAdded;
+        }
       }
     }
   }
@@ -496,8 +554,13 @@ export function applyBackupImport(
         ? saveLastReading(local, data.lastReading)
         : clearLastReading(local);
       recordFailure(failures, 'lastReading', ok, data.lastReading ? 'write' : 'remove');
-    } else if (data.lastReading && !loadLastReading(local)) {
-      recordFailure(failures, 'lastReading', saveLastReading(local, data.lastReading), 'write');
+    } else {
+      const currentReading = readLastReadingStorage(local);
+      if (!currentReading.ok) {
+        if (data.lastReading) recordFailure(failures, 'lastReading', false, 'write');
+      } else if (data.lastReading && !currentReading.value) {
+        recordFailure(failures, 'lastReading', saveLastReading(local, data.lastReading), 'write');
+      }
     }
   }
 
