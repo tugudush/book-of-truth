@@ -12,6 +12,32 @@ test('resources index lists categories and direct downloads', async ({ page }) =
   await expect(direct).toHaveAttribute('href', /\/resources\/files\//);
   await expect(direct).toHaveAttribute('download', /\.pdf$/i);
   await expect(page.locator('ul.toc li a[download]')).toHaveCount(43);
+  await expect(page.locator('ul.toc .toc-read-link')).toHaveCount(43);
+
+  // Direct-PDF items also offer converted text in the app (notes, bookmarks, speech).
+  const readLink = page.locator('ul.toc .toc-read-link').first();
+  const readHref = await readLink.getAttribute('href');
+  expect(readHref).toMatch(/^\/resources\/.+/);
+  await readLink.click();
+  await expect(page).toHaveURL(/\/resources\/.+/);
+  await expect(page.locator('.resource-article')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Download PDF/ })).toHaveAttribute(
+    'href',
+    /\/resources\/files\//
+  );
+
+  // Keyboard modal behavior: Tab containment, Escape, and focus restoration.
+  await page.getByRole('button', { name: 'Back up or restore data' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Back up or restore data' });
+  await expect(dialog).toBeVisible();
+  for (let i = 0; i < 6; i += 1) {
+    await page.keyboard.press(i % 2 === 0 ? 'Tab' : 'Shift+Tab');
+    const inside = await dialog.evaluate((el) => el.contains(document.activeElement));
+    expect(inside).toBe(true);
+  }
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Back up or restore data' })).toBeFocused();
 });
 
 test('a converted resource page renders text, PDF link and read-aloud', async ({ page }) => {

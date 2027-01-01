@@ -6,6 +6,7 @@ import { ThemeSwitch } from '../../components/ThemeSwitch.tsx';
 import { useArchive } from '../../providers/ArchiveProvider.tsx';
 import { useBookmarks } from '../../providers/BookmarksProvider.tsx';
 import { usePersonalNotes } from '../../lib/usePersonalNotes.ts';
+import { useSpeech } from '../../providers/SpeechProvider.tsx';
 import { BookmarksDialog } from '../routes/BookmarksPage.tsx';
 
 const navigationIcons = {
@@ -53,6 +54,7 @@ export function AppLayout() {
   const { manifest, error, retry } = useArchive();
   const { entries } = useBookmarks();
   const { entries: notes } = usePersonalNotes();
+  const { clearMossCache } = useSpeech();
   const location = useLocation();
   const [clearDataOpen, setClearDataOpen] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
@@ -187,7 +189,9 @@ export function AppLayout() {
         belongs to the original publisher. Unofficial personal archive; no endorsement implied.
       </footer>
 
-      {clearDataOpen && <ClearDataDialog onClose={() => setClearDataOpen(false)} />}
+      {clearDataOpen && (
+        <ClearDataDialog onClose={() => setClearDataOpen(false)} clearAudioCache={clearMossCache} />
+      )}
       {backupOpen && <BackupDialog onClose={() => setBackupOpen(false)} />}
       {bookmarksOpen && (
         <BookmarksDialog

@@ -3,6 +3,7 @@ import {
   MAX_BOOKMARK_NOTE_LENGTH,
   BOOKMARKS_STORAGE_KEY,
   loadBookmarks,
+  readBookmarksStorage,
   removeBookmark,
   saveBookmarks,
   setBookmarkNote,
@@ -85,7 +86,9 @@ function notify(): void {
 
 export function toggleBookmarkEntry(input: BookmarkInput): boolean {
   const storage = getBookmarkStorage();
-  const { entries } = toggleBookmark(loadBookmarks(storage), input);
+  const read = readBookmarksStorage(storage);
+  if (!read.ok) return false;
+  const { entries } = toggleBookmark(read.value, input);
   const ok = saveBookmarks(storage, entries);
   if (ok) notify();
   return ok;
@@ -94,8 +97,9 @@ export function toggleBookmarkEntry(input: BookmarkInput): boolean {
 export function setBookmarkNoteEntry(kind: BookmarkKind, slug: string, note: string): boolean {
   if (note.trim().length > MAX_BOOKMARK_NOTE_LENGTH) return false;
   const storage = getBookmarkStorage();
-  const current = loadBookmarks(storage);
-  const entries = setBookmarkNote(current, kind, slug, note);
+  const read = readBookmarksStorage(storage);
+  if (!read.ok) return false;
+  const entries = setBookmarkNote(read.value, kind, slug, note);
   const ok = saveBookmarks(storage, entries);
   if (ok) notify();
   return ok;
@@ -103,7 +107,9 @@ export function setBookmarkNoteEntry(kind: BookmarkKind, slug: string, note: str
 
 export function removeBookmarkEntry(kind: BookmarkKind, slug: string): boolean {
   const storage = getBookmarkStorage();
-  const ok = saveBookmarks(storage, removeBookmark(loadBookmarks(storage), kind, slug));
+  const read = readBookmarksStorage(storage);
+  if (!read.ok) return false;
+  const ok = saveBookmarks(storage, removeBookmark(read.value, kind, slug));
   if (ok) notify();
   return ok;
 }

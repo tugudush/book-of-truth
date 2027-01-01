@@ -64,6 +64,19 @@ function compareNewestUpdated(a: PersonalNote, b: PersonalNote): number {
   return diff !== 0 ? diff : b.updatedAt.localeCompare(a.updatedAt);
 }
 
+function normalizePersonalNotes(items: unknown[]): PersonalNote[] {
+  const byId = new Map<string, PersonalNote>();
+  for (const candidate of items) {
+    const note = parsePersonalNote(candidate);
+    if (!note) continue;
+    const existing = byId.get(note.id);
+    if (!existing || compareNewestUpdated(note, existing) < 0) {
+      byId.set(note.id, note);
+    }
+  }
+  return Array.from(byId.values()).sort(compareNewestUpdated);
+}
+
 export function parsePersonalNotes(raw: string | null): PersonalNote[] {
   if (!raw) return [];
   let parsed: unknown;
@@ -73,17 +86,31 @@ export function parsePersonalNotes(raw: string | null): PersonalNote[] {
     return [];
   }
   if (!Array.isArray(parsed)) return [];
+  return normalizePersonalNotes(parsed);
+}
 
-  const byId = new Map<string, PersonalNote>();
-  for (const candidate of parsed) {
-    const note = parsePersonalNote(candidate);
-    if (!note) continue;
-    const existing = byId.get(note.id);
-    if (!existing || compareNewestUpdated(note, existing) < 0) {
-      byId.set(note.id, note);
-    }
+export type StoredPersonalNotesRead =
+  | { ok: true; value: PersonalNote[] }
+  | { ok: false; reason: 'unavailable' | 'corrupt' };
+
+export function readPersonalNotesStorage(
+  storage: StorageLike | null | undefined
+): StoredPersonalNotesRead {
+  if (!storage) return { ok: false, reason: 'unavailable' };
+  let raw: string | null;
+  try {
+    raw = storage.getItem(PERSONAL_NOTES_STORAGE_KEY);
+  } catch {
+    return { ok: false, reason: 'unavailable' };
   }
-  return Array.from(byId.values()).sort(compareNewestUpdated);
+  if (raw === null || raw.trim() === '') return { ok: true, value: [] };
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return { ok: false, reason: 'corrupt' };
+    return { ok: true, value: normalizePersonalNotes(parsed) };
+  } catch {
+    return { ok: false, reason: 'corrupt' };
+  }
 }
 
 export function loadPersonalNotes(storage: StorageLike | null | undefined): PersonalNote[] {

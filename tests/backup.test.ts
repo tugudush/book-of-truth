@@ -14,6 +14,13 @@ import {
 import { TTS_MOSS_KEY } from '../src/lib/tts/settings.ts';
 import { parseBookmarkEntry, type BookmarkEntry } from '../src/lib/bookmarks.ts';
 import { parsePersonalNote, type PersonalNote } from '../src/lib/personalNotes.ts';
+
+function createCompleteBackupData(overrides?: Partial<BackupData>): BackupData {
+  const src = seedSource();
+  const created = createBackup(src);
+  if (!created.ok) throw new Error(created.error);
+  return { ...created.backup.data, ...overrides };
+}
 import type { LastReadingEntry } from '../src/lib/lastReading.ts';
 
 function memoryStorage(initial: Record<string, string> = {}) {
@@ -83,7 +90,9 @@ function seedSource(): StorageLike {
 describe('Book of Truth backup format and validation', () => {
   it('round-trips createBackup -> serializeBackup -> parseBackupText and never exports the MOSS key', () => {
     const source = seedSource();
-    const backup = createBackup(source, new Date('2027-01-01T12:00:00.000Z'));
+    const created = createBackup(source, new Date('2027-01-01T12:00:00.000Z'));
+    if (!created.ok) throw new Error(created.error);
+    const backup = created.backup;
     const text = serializeBackup(backup);
 
     expect(text).not.toContain('super-secret-moss-api-key');
@@ -128,12 +137,99 @@ describe('Book of Truth backup format and validation', () => {
       /data section/
     );
     expect(
-      parseBackup({
+      parseBackup(
+        JSON.parse(
+          `{"format":"${BACKUP_FORMAT}","version":1,"data":{"bookmarks":"not-a-list","personalNotes":[],"lastReading":null,"speech":null,"theme":null}}`
+        )
+      ).ok
+    ).toBe(false);
+  });
+
+  it('rejects backups missing schema fields even in replace mode, leaving existing data intact', () => {
+    const dest = memoryStorage({
+      'bot-bookmarks': JSON.stringify([BOOKMARK_A]),
+    });
+    for (const file of [
+      { format: BACKUP_FORMAT, version: 1, data: {} },
+      {
         format: BACKUP_FORMAT,
         version: 1,
-        data: { bookmarks: 'not-a-list' },
-      }).ok
-    ).toBe(false);
+        data: { bookmarks: [BOOKMARK_A], personalNotes: [], lastReading: null },
+      },
+      {
+        format: BACKUP_FORMAT,
+        version: 1,
+        data: {
+          bookmarks: [BOOKMARK_A],
+          personalNotes: [],
+          lastReading: null,
+          speech: {},
+        },
+      },
+    ]) {
+      const parsed = parseBackup(file);
+      expect(
+        parsed.ok ? '' : parsed.error,
+        `backup missing fields should fail: ${JSON.stringify(file.data ?? {})}`
+      ).toMatch(/incomplete \(missing /);
+    }
+
+    const explicitEmpty = parseBackup({
+      format: BACKUP_FORMAT,
+      version: 1,
+      data: {
+        bookmarks: [],
+        personalNotes: [],
+        lastReading: null,
+        speech: {},
+        theme: null,
+      },
+    });
+    expect(explicitEmpty.ok === true && explicitEmpty.backup.data.bookmarks.length === 0).toBe(
+      true
+    );
+    const emptyData = explicitEmpty.ok ? explicitEmpty.backup.data : createCompleteBackupData();
+    applyBackupImport(emptyData, ['bookmarks'], 'replace', dest.api);
+    expect(dest.store.has('bot-bookmarks')).toBe(false);
+  });
+
+  it('fails export rather than writing an incomplete file when browser storage cannot be read or holds corrupt data', () => {
+    expect(createBackup(null).ok).toBe(false);
+
+    const throwing: StorageLike = {
+      getItem: () => {
+        throw new Error('blocked');
+      },
+      setItem() {},
+      removeItem() {},
+    };
+    expect(createBackup(throwing).ok).toBe(false);
+
+    for (const badValue of ['{not json', '"not-a-list"', '{"kind":"page"}']) {
+      const corruptList = memoryStorage({ 'bot-bookmarks': badValue }).api;
+      const result = createBackup(corruptList);
+      expect(result.ok ? '' : result.error).toContain('bookmarks');
+
+      const result2 = applyBackupImport(
+        createCompleteBackupData(),
+        ['bookmarks', 'personalNotes'],
+        'merge',
+        corruptList
+      );
+      expect(result2.failures).toContainEqual({
+        category: 'bookmarks',
+        operation: 'write',
+      });
+      expect(corruptList.getItem('bot-bookmarks')).toBe(badValue);
+    }
+
+    const corruptPersonalNotes = memoryStorage({ 'bot-personal-notes': '[broken' }).api;
+    expect(createBackup(corruptPersonalNotes).ok).toBe(false);
+
+    const corruptLastReading = memoryStorage({
+      'bot-last-reading': '{"kind":99}',
+    }).api;
+    expect(createBackup(corruptLastReading).ok).toBe(false);
   });
 
   it('skips invalid and duplicate entries with warnings rather than failing the whole file', () => {
@@ -177,8 +273,7 @@ describe('Book of Truth backup format and validation', () => {
 
 describe('applyBackupImport merge and replace', () => {
   function sampleData(overrides?: Partial<BackupData>): BackupData {
-    const src = seedSource();
-    return { ...createBackup(src).data, ...overrides };
+    return createCompleteBackupData(overrides);
   }
 
   it('merge adds missing bookmarks without overwriting bookmark notes, and picks newer personal notes', () => {

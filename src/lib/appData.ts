@@ -175,6 +175,42 @@ export function clearAppData(
   return { ok, cleared: categories };
 }
 
+export interface ClearAppDataWithAudioResult {
+  ok: boolean;
+  cleared: DataCategory[];
+  storageOk: boolean;
+  audioCacheCleared: boolean | null;
+}
+
+/**
+ * Runs storage removal and, when the speech category is included, the supplied
+ * audio-cache remover (covering both memory and IndexedDB). Callers must await
+ * this — and notifyAppDataCleared — before reporting completion.
+ */
+export async function clearAppDataWithAudio(
+  selection: readonly DataCategory[] | 'all',
+  clearAudioCache: () => Promise<boolean>,
+  target?: Partial<StorageTarget>
+): Promise<ClearAppDataWithAudioResult> {
+  const storageResult = clearAppData(selection, target);
+  const speechSelected = selection === 'all' || selection.includes('speech');
+  let audioCacheCleared: boolean | null = null;
+  if (speechSelected) {
+    try {
+      audioCacheCleared = await clearAudioCache();
+    } catch {
+      audioCacheCleared = false;
+    }
+  }
+  const storageOk = storageResult.ok;
+  return {
+    ok: storageOk && audioCacheCleared !== false,
+    cleared: storageResult.cleared,
+    storageOk,
+    audioCacheCleared,
+  };
+}
+
 /**
  * Broadcasts store/provider notifications so open views refresh immediately
  * (bookmark badges, bookmarks page, Continue reading card, theme, speech).

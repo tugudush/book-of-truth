@@ -1,8 +1,16 @@
-# Book of Truth — local copy
+# Book of Truth — local archive snapshot
 
-A complete offline snapshot of the **Book of Truth Mission** website at <https://www.botmission.org/index.php>.
+A complete local archive snapshot of the **Book of Truth Mission** website at <https://www.botmission.org/index.php>.
 
 Captured 2026-12-14: 1510 pages (Introduction, Volumes I–V, Crusade Prayers, Litanies) plus 61 downloadable resources.
+
+> **What "offline" means here:** once dependencies are installed and `npm run build` has produced `dist/` (with local PDFs
+> and data copied into it), serving the static `dist/` folder or running `npm run preview` on your own machine works
+> without an internet connection. A hosted deployment such as Vercel is **not** an offline-capable PWA: there is no
+> service worker or app-install cache, and the browser fetches `public/data/*` pages on demand whenever your device is
+> online. Whether built-in browser voices are network-backed also depends on your OS/browser. MOSS AI read-aloud and
+> Seal of the Living God PDF downloads over a remote connection require internet access (downloaded PDFs and files
+> inside `dist/` or `public/resources/` are already local).
 
 ## Web app (Vite + React + TypeScript)
 
@@ -34,19 +42,29 @@ note/title — or section — search, and an All / Messages / Resources filter, 
 resource pages and browse on the **Notes** page (`/notes`, a badge in the header shows their count), a **Reading position**
 card on the home page that automatically remembers and resumes the last message or resource read (`bot-last-reading` in
 `localStorage`, falling back to the Introduction), read-aloud on every message and resource page, all
-volumes/prayers/litanies, the Downloads & Resources section with converted text + original PDFs, a Light / Dark /
+volumes/prayers/litanies, the Downloads & Resources section with converted text + original PDFs (43 Seal of the Living God
+entries link directly to their PDF download, and also offer a **Read text** link beside the title — and **Open resource
+page** in Archive search results — to read the converted text, bookmark, add notes, and listen in the app), a Light / Dark /
 System colour-mode switch in the header, a **Back up or restore data** dialog (download icon in the header), and a
 **Clear app data** button (bin icon in the header) that opens a dialog to selectively or completely clear bookmarks,
 personal notes, reading position, read-aloud/MOSS settings (including the API key and cached MOSS audio), and appearance
-stored in this browser, with confirmation before deleting.
+stored in this browser, with confirmation before deleting. Clearing reports completion only after both browser storage
+removal and cached MOSS audio deletion finish, and reports partial failures explicitly if IndexedDB audio deletion fails.
+Backup, Clear app data, and Bookmarks modal dialogs keep Tab focus inside, make the background inert, close on Escape, and
+return focus to the control that opened them.
 
 ### Backup and restore
 
 - **Export** downloads `book-of-truth-backup-YYYY-MM-DD.json` (a human-readable, versioned `book-of-truth-backup` JSON
   containing bookmarks with their notes, personal notes, reading position, non-secret read-aloud preferences, and theme).
+  Every category field is always written, including explicit empty lists/`null` defaults. If localStorage is blocked,
+  unreadable, or holds malformed saved lists/settings/reading positions rather than absent values, export stops and
+  shows an error instead of producing a misleading empty backup; editing or merging likewise refuses to overwrite
+  unreadable stored bookmark/personal-note arrays (use Clear app data or restore a valid backup to recover).
 - **Import** accepts a file from the picker or drag-and-drop. It is validated before anything is written: malformed,
-  truncated, foreign, or newer-schema files are rejected untouched, while invalid/duplicate individual entries are skipped
-  with warnings. You can choose which categories to import and pick **Merge** (adds missing bookmarks, keeps existing
+  truncated, foreign, newer-schema, or **incomplete-schema** files (any missing top-level `data` field) are rejected
+  untouched without modifying local data. Only explicit empty values (`bookmarks: []`, `personalNotes: []`,
+  `lastReading: null`) trigger clearing in **Replace** mode. Invalid/duplicate individual entries are skipped with warnings. You can choose which categories to import and pick **Merge** (adds missing bookmarks, keeps existing
   bookmark notes, updates personal notes only when the incoming note is newer, and only fills unset preferences) or
   **Replace** (overwrites the selected categories).
 - Bookmarks, personal notes, reading position, and theme refresh immediately after import. Your **MOSS API key is never
@@ -96,7 +114,8 @@ directly:
 
 ## Where to read
 
-- **Web app:** run `npm run dev` (or build with `npm run build` and serve `dist/`).
+- **Web app (works without an internet connection when served locally):** run `npm run dev` (or build with `npm run build`
+  and serve `dist/` with any static file server using SPA fallback rewrites). Hosted access still loads JSON over HTTP.
 - **Markdown mirror:** [`book-of-truth/index.md`](book-of-truth/index.md) — one Markdown file per message, organised by
   volume and category, plus [`book-of-truth/resources/`](book-of-truth/resources/README.md) for the downloaded PDFs
   converted to Markdown.
@@ -125,7 +144,10 @@ directly:
 - `scripts/sync-assets.mjs` — syncs PDFs from `assets/resources/files/` and extracted resource images into
   `public/resources/`.
 - `scripts/build-data.mjs` — splits `data/messages.json`, `data/resources.json` and `book-of-truth/resources/*.md` into
-  `public/data/{manifest.json,pages/*.json,resources/*.json,search-index.json}`.
+  `public/data/{manifest.json,pages/*.json,resources/*.json,search-index.json}`. Each run stages and verifies all output
+  in a private temporary folder first, writes only changed files using atomic file replacement (never renaming or
+  deleting the watched `public/data` folder itself), removes obsolete per-item JSON only after new indexes are in place,
+  and serializes concurrent writers with a lock file (`public/.data.build.lock`) including stale-lock recovery.
 - `e2e/` — Playwright specs (smoke, navigation, read-aloud, continuation regression, bookmarks, bookmark/personal notes
   and backup restore, search, resources, MOSS proxy).
 - `tests/` — Vitest unit suites and `tests/ui/` component tests.

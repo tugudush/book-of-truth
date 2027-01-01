@@ -66,6 +66,39 @@ describe('SearchPage', () => {
     expect(window.location.search).toContain('exact=1');
   });
 
+  it('offers both direct PDF download and resource page links for direct-PDF entries', async () => {
+    const index = JSON.parse(
+      readFileSync(path.join(process.cwd(), 'public', 'data', 'resources', 'index.json'), 'utf8')
+    ) as {
+      categories: Array<{
+        items: Array<{ title: string; slug: string; directDownload: boolean }>;
+      }>;
+    };
+    const direct = index.categories
+      .flatMap((category) => category.items)
+      .find((item) => item.directDownload)!;
+
+    window.history.replaceState(
+      null,
+      '',
+      `/search?type=resource&exact=1&q=${encodeURIComponent(direct.title)}`
+    );
+    renderSearch();
+    const directHeading = (await screen.findByRole('heading', {
+      level: 3,
+      name: direct.title,
+    })) as HTMLElement;
+    expect(directHeading).toBeDefined();
+    const card = directHeading.closest('.result') as HTMLElement;
+    const downloadLink = card.querySelector('h3 a[download]') as HTMLAnchorElement;
+    expect(downloadLink).toHaveAttribute('href', expect.stringContaining('/files/'));
+    expect(
+      Array.from(card.querySelectorAll('p.meta a')).find(
+        (el) => el.textContent === 'Open resource page'
+      )
+    ).toHaveAttribute('href', `/resources/${direct.slug}`);
+  });
+
   it('validates the date range and resets filters', async () => {
     renderSearch();
     await screen.findByText('1571 pages indexed.');

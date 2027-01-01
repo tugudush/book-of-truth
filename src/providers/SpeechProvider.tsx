@@ -155,8 +155,8 @@ export function SpeechProvider({ children }: { children: ReactNode }) {
     const onDataCleared = (event: Event) => {
       const categories = (event as CustomEvent<readonly string[]>).detail;
       if (categories?.includes('speech')) {
+        // Audio cache deletion already ran (and was awaited) before this event.
         controller.reloadSettings();
-        void controller.clearMossCache();
       }
     };
     const onDataUpdated = (event: Event) => {

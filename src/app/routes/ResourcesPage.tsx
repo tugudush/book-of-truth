@@ -50,8 +50,9 @@ export function ResourcesPage() {
         <>
           <p className="lede">
             {index.count} resources from the site's Downloads section, captured {captured}. Seal of
-            the Living God PDFs download directly; other PDFs are converted to readable pages below,
-            with the original PDFs saved locally.
+            the Living God entries download their PDF directly (use “Read text” beside a title to
+            open its converted text in the app); other entries open the converted page, with the
+            original PDFs available for download.
           </p>
 
           {index.categories.map((category) => (
@@ -62,9 +63,14 @@ export function ResourcesPage() {
                   <li key={item.slug}>
                     <span className="num">{item.id}</span>
                     {item.directDownload && item.pdfHref ? (
-                      <a href={item.pdfHref} download={item.fileName || true}>
-                        {item.title}
-                      </a>
+                      <span className="toc-links">
+                        <a href={item.pdfHref} download={item.fileName || true}>
+                          {item.title}
+                        </a>
+                        <Link className="toc-read-link" to={`/resources/${item.slug}`}>
+                          Read text
+                        </Link>
+                      </span>
                     ) : (
                       <Link to={`/resources/${item.slug}`}>{item.title}</Link>
                     )}

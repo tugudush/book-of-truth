@@ -82,6 +82,24 @@ function compareNewestFirst(a: BookmarkEntry, b: BookmarkEntry): number {
   return bTime - aTime;
 }
 
+export type StorageReadResult<T> =
+  | { ok: true; value: T }
+  | { ok: false; reason: 'unavailable' | 'corrupt' };
+
+function normalizeBookmarks(items: unknown[]): BookmarkEntry[] {
+  const byKey = new Map<string, BookmarkEntry>();
+  for (const candidate of items) {
+    const entry = parseBookmarkEntry(candidate);
+    if (!entry) continue;
+    const key = bookmarkKey(entry.kind, entry.slug);
+    const existing = byKey.get(key);
+    if (!existing || compareNewestFirst(entry, existing) < 0) {
+      byKey.set(key, entry);
+    }
+  }
+  return Array.from(byKey.values()).sort(compareNewestFirst);
+}
+
 export function parseBookmarks(raw: string | null): BookmarkEntry[] {
   if (!raw) return [];
   let parsed: unknown;
@@ -91,19 +109,32 @@ export function parseBookmarks(raw: string | null): BookmarkEntry[] {
     return [];
   }
   if (!Array.isArray(parsed)) return [];
+  return normalizeBookmarks(parsed);
+}
 
-  const byKey = new Map<string, BookmarkEntry>();
-  for (const candidate of parsed) {
-    const entry = parseBookmarkEntry(candidate);
-    if (!entry) continue;
-    const key = bookmarkKey(entry.kind, entry.slug);
-    const existing = byKey.get(key);
-    if (!existing || compareNewestFirst(entry, existing) < 0) {
-      byKey.set(key, entry);
-    }
+/**
+ * Unlike loadBookmarks (which degrades to [] on read failures), this returns
+ * whether the stored list could actually be read. Use before merging or
+ * exporting so unreadable data is never treated as an empty list and overwritten.
+ */
+export function readBookmarksStorage(
+  storage: StorageLike | null | undefined
+): StorageReadResult<BookmarkEntry[]> {
+  if (!storage) return { ok: false, reason: 'unavailable' };
+  let raw: string | null;
+  try {
+    raw = storage.getItem(BOOKMARKS_STORAGE_KEY);
+  } catch {
+    return { ok: false, reason: 'unavailable' };
   }
-
-  return Array.from(byKey.values()).sort(compareNewestFirst);
+  if (raw === null || raw.trim() === '') return { ok: true, value: [] };
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return { ok: false, reason: 'corrupt' };
+    return { ok: true, value: normalizeBookmarks(parsed) };
+  } catch {
+    return { ok: false, reason: 'corrupt' };
+  }
 }
 
 export function loadBookmarks(storage: StorageLike | null | undefined): BookmarkEntry[] {

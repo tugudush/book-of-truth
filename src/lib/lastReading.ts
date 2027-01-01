@@ -85,6 +85,25 @@ export function loadLastReading(storage: StorageLike | null | undefined): LastRe
   }
 }
 
+export type StoredLastReadingRead =
+  | { ok: true; value: LastReadingEntry | null }
+  | { ok: false; reason: 'unavailable' | 'corrupt' };
+
+export function readLastReadingStorage(
+  storage: StorageLike | null | undefined
+): StoredLastReadingRead {
+  if (!storage) return { ok: false, reason: 'unavailable' };
+  let raw: string | null;
+  try {
+    raw = storage.getItem(LAST_READING_STORAGE_KEY);
+  } catch {
+    return { ok: false, reason: 'unavailable' };
+  }
+  if (raw === null || raw.trim() === '') return { ok: true, value: null };
+  const entry = parseLastReading(raw);
+  return entry ? { ok: true, value: entry } : { ok: false, reason: 'corrupt' };
+}
+
 export function saveLastReading(
   storage: StorageLike | null | undefined,
   entry: LastReadingEntry

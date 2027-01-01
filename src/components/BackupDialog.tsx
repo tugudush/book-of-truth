@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { useModalDialog } from '../lib/useModalDialog.ts';
 import {
   BACKUP_FORMAT,
   applyBackupImport,
@@ -95,27 +96,29 @@ export function BackupDialog({ onClose }: BackupDialogProps) {
   const [outcome, setOutcome] = useState<ImportOutcome | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    closeRef.current?.focus();
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.stopPropagation();
-      onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  const dialogRef = useModalDialog({ onClose, initialFocusRef: closeRef });
 
   const handleExport = () => {
     setError(null);
+    setStatus(null);
+    let backupFile: ReturnType<typeof createBackup>;
+    try {
+      backupFile = createBackup();
+    } catch {
+      setError('The backup could not be created because browser storage is unavailable.');
+      return;
+    }
+    if (!backupFile.ok) {
+      setError(backupFile.error);
+      return;
+    }
     if (typeof URL.createObjectURL !== 'function') {
       setError('File export is not available in this browser.');
       return;
     }
     try {
       const fileName = backupFileName();
-      const blob = new Blob([serializeBackup(createBackup())], { type: 'application/json' });
+      const blob = new Blob([serializeBackup(backupFile.backup)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
@@ -196,6 +199,8 @@ export function BackupDialog({ onClose }: BackupDialogProps) {
         onClick={onClose}
       />
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Back up or restore data"

@@ -2,9 +2,21 @@
 // into small per-route JSON files under public/data/ so the SPA never bundles
 // the 13 MB messages snapshot. Base-path-independent links are emitted with a
 // `__BASE__` token that the client resolves with import.meta.env.BASE_URL.
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+//
+// Publication safety:
+// - Every build writes a complete set of files into a private staging folder
+//   and verifies it before touching public/data.
+// - Writers coordinate with an exclusive lock file so concurrent builds never
+//   interleave their updates (works on Windows, where public/data is watched by
+//   Vite and cannot itself be renamed).
+// - Individual files are replaced by atomic same-directory renames only when
+//   their contents changed, after all page/resource payloads are in place.
+//   Nothing is removed up front, so interruption never empties or corrupts
+//   existing files, and concurrent dev servers keep serving valid JSON.
+import * as nodeFs from 'node:fs/promises';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   extractResourceBodyMarkdown,
   markdownToPlainText,
@@ -14,22 +26,231 @@ import { localiseBodyHtml, withBase } from '../src/lib/paths.ts';
 import { normalizeSearchDate } from '../src/lib/dates.ts';
 import { formatMessageTitle } from '../src/lib/formatTitle.ts';
 
-const ROOT = path.resolve(import.meta.dirname, '..');
-const DATA_DIR = path.join(ROOT, 'data');
-const RESOURCE_MD_DIR = path.join(ROOT, 'book-of-truth', 'resources');
-const OUT_DIR = path.join(ROOT, 'public', 'data');
+const moduleDir = import.meta.dirname ?? path.dirname(fileURLToPath(import.meta.url));
+export const DEFAULT_ROOT = path.resolve(moduleDir, '..');
 const BASE_TOKEN = '__BASE__';
 const SEAL_OF_LIVING_GOD_RE = /seal of (?:the )?living god/i;
+const RETRYABLE_CODES = new Set(['EPERM', 'EACCES', 'EBUSY']);
+const TMP_FILE_MARKER = '.data-tmp-';
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function toError(value) {
+  return value instanceof Error ? value : new Error(String(value));
+}
+
+async function retryFs(operation, { retries = 10, retryDelayMs = 40 } = {}) {
+  try {
+    for (let attempt = 0; attempt <= retries; attempt += 1) {
+      try {
+        return await operation();
+      } catch (error) {
+        const code = error?.code;
+        if (!RETRYABLE_CODES.has(code) || attempt === retries) throw error;
+        await sleep(retryDelayMs * (attempt + 1));
+      }
+    }
+  } catch (retryError) {
+    throw new Error(toError(retryError).message, { cause: retryError });
+  }
+}
+
+async function pathExists(fsOps, target) {
+  try {
+    await fsOps.access(target);
+    return true;
+  } catch (error) {
+    if (error?.code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
+async function listJsonFiles(dir, fsOps) {
+  try {
+    const entries = await fsOps.readdir(dir);
+    return entries.filter((entry) => entry.endsWith('.json')).sort();
+  } catch (error) {
+    if (error?.code === 'ENOENT') return [];
+    throw error;
+  }
+}
+
+/**
+ * Exclusive cross-process file lock with race-safe stale reclaim. Uses a file
+ * rather than a directory because Vite's recursive directory watch handles
+ * prevent rmdir on watched folders on Windows.
+ */
+export async function acquireBuildLock(
+  lockPath,
+  { fsOps = nodeFs, timeoutMs = 30_000, staleMs = 300_000, retryDelayMs = 40 } = {}
+) {
+  const startedAt = Date.now();
+  while (true) {
+    let handle = null;
+    try {
+      handle = await fsOps.open(lockPath, 'wx');
+      try {
+        await handle.writeFile(`${process.pid} ${Date.now()}\n`, 'utf8');
+      } finally {
+        await handle.close();
+      }
+      return async () => {
+        await fsOps.rm(lockPath, { force: true }).catch(() => {});
+      };
+    } catch (openError) {
+      if (handle) await handle.close().catch(() => {});
+      if (openError?.code !== 'EEXIST') throw openError;
+
+      try {
+        const stat = await fsOps.stat(lockPath);
+        if (Date.now() - stat.mtimeMs > staleMs) {
+          // Rename before unlinking so two contenders cannot both steal a
+          // freshly replaced lock from another process.
+          const tombstone = `${lockPath}.stale-${process.pid}-${randomUUID()}`;
+          try {
+            await fsOps.rename(lockPath, tombstone);
+            await fsOps.rm(tombstone, { force: true }).catch(() => {});
+          } catch {
+            // Already reclaimed by another contender or still in use.
+          }
+          continue;
+        }
+      } catch (statError) {
+        if (statError?.code === 'ENOENT') continue;
+      }
+
+      if (Date.now() - startedAt >= timeoutMs) {
+        throw new Error(
+          `Timed out after ${timeoutMs} ms waiting for another data build to publish (${lockPath}).`,
+          { cause: openError }
+        );
+      }
+      await sleep(retryDelayMs);
+    }
+  }
+}
+
+// Payloads are written first, then indexes/manifests last so a new manifest
+// never references a page file that has not yet been published.
+const ROOT_FILE_ORDER = ['manifest.json', 'search-index.json', 'resources/index.json'];
+
+function filePublishOrder(relPath) {
+  const rootIndex = ROOT_FILE_ORDER.findIndex((name) => relPath.replaceAll('\\', '/') === name);
+  return rootIndex === -1 ? 0 : relPath.endsWith('manifest.json') ? 2 : 1;
+}
+
+async function collectStagedFiles(dir, fsOps, relativeBase = '') {
+  const entries = await fsOps.readdir(dir, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    const rel = relativeBase ? `${relativeBase}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      files.push(...(await collectStagedFiles(path.join(dir, entry.name), fsOps, rel)));
+    } else if (entry.isFile()) {
+      files.push(rel);
+    }
+  }
+  return files.sort();
+}
+
+async function cleanTempFiles(outDir, fsOps) {
+  for (const sub of ['', 'pages', 'resources']) {
+    const dir = sub ? path.join(outDir, sub) : outDir;
+    let entries = [];
+    try {
+      entries = await fsOps.readdir(dir);
+    } catch {
+      continue;
+    }
+    for (const name of entries) {
+      if (name.includes(TMP_FILE_MARKER)) {
+        await fsOps.rm(path.join(dir, name), { force: true }).catch(() => {});
+      }
+    }
+  }
+}
+
+/**
+ * Publishes verified staged data into outDir with atomic per-file renames.
+ * Never renames or deletes outDir or its subdirectories (which are watched by
+ * Vite on Windows); updates only changed files and removes obsolete JSON files
+ * only after all new payloads and manifests are published.
+ */
+export async function publishStagedDirectory(
+  stageDir,
+  outDir,
+  { fsOps = nodeFs, lockTimeoutMs = 30_000 } = {}
+) {
+  const parentDir = path.dirname(outDir);
+  const baseName = path.basename(outDir);
+  await fsOps.mkdir(outDir, { recursive: true });
+
+  const releaseLock = await acquireBuildLock(path.join(parentDir, `.${baseName}.build.lock`), {
+    fsOps,
+    timeoutMs: lockTimeoutMs,
+  });
+
+  try {
+    await cleanTempFiles(outDir, fsOps);
+    const stagedFiles = (await collectStagedFiles(stageDir, fsOps)).sort(
+      (a, b) => filePublishOrder(a) - filePublishOrder(b)
+    );
+
+    for (const relPath of stagedFiles) {
+      const sourcePath = path.join(stageDir, relPath);
+      const destPath = path.join(outDir, relPath);
+      const content = await fsOps.readFile(sourcePath);
+      let existing = null;
+      try {
+        existing = await fsOps.readFile(destPath);
+      } catch (readError) {
+        if (readError?.code !== 'ENOENT') throw readError;
+      }
+      if (existing && Buffer.compare(existing, content) === 0) continue;
+
+      await fsOps.mkdir(path.dirname(destPath), { recursive: true });
+      const tempPath = path.join(
+        path.dirname(destPath),
+        `.${path.basename(destPath)}${TMP_FILE_MARKER}${process.pid}-${randomUUID()}`
+      );
+      try {
+        await fsOps.writeFile(tempPath, content, { flag: 'wx' });
+        await retryFs(() => fsOps.rename(tempPath, destPath));
+      } finally {
+        await fsOps.rm(tempPath, { force: true }).catch(() => {});
+      }
+    }
+
+    const stagedPageNames = new Set(await listJsonFiles(path.join(stageDir, 'pages'), fsOps));
+    for (const name of await listJsonFiles(path.join(outDir, 'pages'), fsOps)) {
+      if (!stagedPageNames.has(name)) {
+        await retryFs(() => fsOps.rm(path.join(outDir, 'pages', name), { force: true }), {
+          retries: 5,
+        });
+      }
+    }
+
+    const stagedResourceNames = new Set(
+      (await listJsonFiles(path.join(stageDir, 'resources'), fsOps)).filter(
+        (name) => name !== 'index.json'
+      )
+    );
+    for (const name of await listJsonFiles(path.join(outDir, 'resources'), fsOps)) {
+      if (name !== 'index.json' && !stagedResourceNames.has(name)) {
+        await retryFs(() => fsOps.rm(path.join(outDir, 'resources', name), { force: true }), {
+          retries: 5,
+        });
+      }
+    }
+  } finally {
+    await releaseLock();
+  }
+}
 
 function searchDateFields(rawDate) {
   const date = rawDate || '';
   const dateIso = normalizeSearchDate(date);
   return dateIso ? { date, dateIso } : { date };
-}
-
-async function writeJson(filePath, value) {
-  await mkdir(path.dirname(filePath), { recursive: true });
-  await writeFile(filePath, JSON.stringify(value), 'utf8');
 }
 
 function toManifestPage(page) {
@@ -47,17 +268,19 @@ function toManifestPage(page) {
   };
 }
 
-async function main() {
-  const archive = JSON.parse(await readFile(path.join(DATA_DIR, 'messages.json'), 'utf8'));
-  const resourcesArchive = JSON.parse(
-    await readFile(path.join(DATA_DIR, 'resources.json'), 'utf8')
-  );
+async function stageArchiveData(stageDir, dataDir, resourceMdDir, fsOps) {
+  const { mkdir, readFile, readdir, writeFile } = fsOps;
+  const writeJsonTo = async (filePath, value) => {
+    await mkdir(path.dirname(filePath), { recursive: true });
+    await writeFile(filePath, JSON.stringify(value), 'utf8');
+  };
 
-  await rm(OUT_DIR, { recursive: true, force: true });
-  await mkdir(path.join(OUT_DIR, 'pages'), { recursive: true });
-  await mkdir(path.join(OUT_DIR, 'resources'), { recursive: true });
+  const archive = JSON.parse(await readFile(path.join(dataDir, 'messages.json'), 'utf8'));
+  const resourcesArchive = JSON.parse(await readFile(path.join(dataDir, 'resources.json'), 'utf8'));
 
-  // --- ordered pages + prev/next -------------------------------------------------
+  await mkdir(path.join(stageDir, 'pages'), { recursive: true });
+  await mkdir(path.join(stageDir, 'resources'), { recursive: true });
+
   const ordered = [{ ...archive.intro, title: formatMessageTitle(archive.intro.title) }];
   for (const section of archive.sections) {
     for (const group of section.groups) {
@@ -76,7 +299,6 @@ async function main() {
     });
   });
 
-  // --- manifest ------------------------------------------------------------------
   const manifest = {
     source: archive.source,
     fetchedAt: archive.fetchedAt,
@@ -100,9 +322,8 @@ async function main() {
       })),
     })),
   };
-  await writeJson(path.join(OUT_DIR, 'manifest.json'), manifest);
+  await writeJsonTo(path.join(stageDir, 'manifest.json'), manifest);
 
-  // --- per-page payloads -----------------------------------------------------------
   for (const page of ordered) {
     const { prev, next } = neighbours.get(page.slug);
     const payload = {
@@ -112,17 +333,16 @@ async function main() {
       prev,
       next,
     };
-    await writeJson(path.join(OUT_DIR, 'pages', `${page.slug}.json`), payload);
+    await writeJsonTo(path.join(stageDir, 'pages', `${page.slug}.json`), payload);
   }
 
-  // --- resources --------------------------------------------------------------------
-  const mdFiles = existsSync(RESOURCE_MD_DIR)
-    ? (await readdir(RESOURCE_MD_DIR)).filter((f) => f.endsWith('.md') && f !== 'README.md')
+  const mdFiles = (await pathExists(fsOps, resourceMdDir))
+    ? (await readdir(resourceMdDir)).filter((f) => f.endsWith('.md') && f !== 'README.md')
     : [];
   const mdByPrefix = new Map();
   for (const file of mdFiles) {
     const match = file.match(/^(\d{3})\s+-\s+/);
-    if (match) mdByPrefix.set(match[1], path.join(RESOURCE_MD_DIR, file));
+    if (match) mdByPrefix.set(match[1], path.join(resourceMdDir, file));
   }
 
   const resourceSearchEntries = [];
@@ -130,7 +350,7 @@ async function main() {
   for (const resource of resourcesArchive.resources) {
     const prefix = String(resource.id).padStart(3, '0');
     const mdFile = mdByPrefix.get(prefix);
-    const hasMarkdown = Boolean(mdFile && existsSync(mdFile));
+    const hasMarkdown = Boolean(mdFile && (await pathExists(fsOps, mdFile)));
     const bodyMarkdown =
       hasMarkdown && mdFile ? extractResourceBodyMarkdown(await readFile(mdFile, 'utf8')) : '';
     const bodyHtml = hasMarkdown ? renderResourceMarkdown(bodyMarkdown, BASE_TOKEN) : '';
@@ -147,7 +367,7 @@ async function main() {
       pdfHref,
       directDownload,
     };
-    await writeJson(path.join(OUT_DIR, 'resources', `${resource.slug}.json`), page);
+    await writeJsonTo(path.join(stageDir, 'resources', `${resource.slug}.json`), page);
 
     const category = resource.category || 'Other';
     const item = {
@@ -179,12 +399,11 @@ async function main() {
     });
   }
 
-  await writeJson(path.join(OUT_DIR, 'resources', 'index.json'), {
+  await writeJsonTo(path.join(stageDir, 'resources', 'index.json'), {
     count: resourcesArchive.count ?? resourcesArchive.resources.length,
     categories: Array.from(categories.entries()).map(([name, items]) => ({ name, items })),
   });
 
-  // --- search index ------------------------------------------------------------------
   const pageSearchEntries = ordered.map((page) => ({
     kind: 'page',
     slug: page.slug,
@@ -194,14 +413,87 @@ async function main() {
     section: page.sectionTitle || (page.kind === 'intro' ? 'Introduction' : ''),
     text: page.bodyText,
   }));
-  await writeJson(path.join(OUT_DIR, 'search-index.json'), [
-    ...pageSearchEntries,
-    ...resourceSearchEntries,
-  ]);
+  const searchEntries = [...pageSearchEntries, ...resourceSearchEntries];
+  await writeJsonTo(path.join(stageDir, 'search-index.json'), searchEntries);
 
-  console.log(
-    `Built public/data: ${ordered.length} pages, ${resourcesArchive.resources.length} resources (${categories.size} categories), search index with ${pageSearchEntries.length + resourceSearchEntries.length} entries.`
-  );
+  return {
+    pages: ordered.length,
+    resources: resourcesArchive.resources.length,
+    categories: categories.size,
+    searchEntries: searchEntries.length,
+  };
 }
 
-await main();
+async function verifyStagedData(stageDir, expected, fsOps) {
+  const { readFile } = fsOps;
+  const manifestRaw = JSON.parse(await readFile(path.join(stageDir, 'manifest.json'), 'utf8'));
+  const searchRaw = JSON.parse(await readFile(path.join(stageDir, 'search-index.json'), 'utf8'));
+  const resourcesIndex = JSON.parse(
+    await readFile(path.join(stageDir, 'resources', 'index.json'), 'utf8')
+  );
+  const pageFiles = await listJsonFiles(path.join(stageDir, 'pages'), fsOps);
+  const resourceFiles = (await listJsonFiles(path.join(stageDir, 'resources'), fsOps)).filter(
+    (name) => name !== 'index.json'
+  );
+
+  const ok =
+    manifestRaw.pages?.length === expected.pages &&
+    Array.isArray(searchRaw) &&
+    searchRaw.length === expected.searchEntries &&
+    resourcesIndex.count === expected.resources &&
+    pageFiles.length === expected.pages &&
+    resourceFiles.length === expected.resources;
+
+  if (!ok) {
+    throw new Error(
+      `Staged archive failed completeness verification (expected ${expected.pages} pages and ${expected.resources} resources).`
+    );
+  }
+}
+
+export async function buildData(options = {}) {
+  const rootDir = options.rootDir ?? DEFAULT_ROOT;
+  const dataDir = options.dataDir ?? path.join(rootDir, 'data');
+  const resourceMdDir = options.resourceMdDir ?? path.join(rootDir, 'book-of-truth', 'resources');
+  const outDir = options.outDir ?? path.join(rootDir, 'public', 'data');
+  const fsOps = options.fsOps ?? nodeFs;
+  const beforePublish = options.beforePublish;
+  const beforeComplete = options.beforeComplete;
+  const log = options.quiet ? null : (options.log ?? console.log);
+
+  const parentDir = path.dirname(outDir);
+  await fsOps.mkdir(parentDir, { recursive: true });
+  const baseName = path.basename(outDir);
+  const stageDir = path.join(
+    parentDir,
+    `.${baseName}.staging${TMP_FILE_MARKER}${process.pid}-${randomUUID()}`
+  );
+  await fsOps.mkdir(stageDir, { recursive: true });
+
+  try {
+    const expected = await stageArchiveData(stageDir, dataDir, resourceMdDir, fsOps);
+    await verifyStagedData(stageDir, expected, fsOps);
+    if (beforeComplete) await beforeComplete({ stageDir, outDir, expected });
+    if (beforePublish) await beforePublish({ stageDir, outDir, expected });
+    await publishStagedDirectory(stageDir, outDir, { fsOps });
+    log?.(
+      `Built ${outDir}: ${expected.pages} pages, ${expected.resources} resources (${expected.categories} categories), search index with ${expected.searchEntries} entries.`
+    );
+    return { ...expected, outDir };
+  } finally {
+    await fsOps.rm(stageDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+export async function main() {
+  await buildData();
+}
+
+const invokedScript = process.argv[1] !== undefined ? path.resolve(process.argv[1]) : '';
+const thisScript = path.resolve(fileURLToPath(import.meta.url));
+if (
+  invokedScript &&
+  (invokedScript === thisScript || pathToFileURL(invokedScript).href === import.meta.url)
+) {
+  await main();
+}

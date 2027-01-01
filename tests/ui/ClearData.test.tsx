@@ -141,7 +141,7 @@ describe('ClearDataDialog', () => {
     vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
       throw new Error('blocked');
     });
-    render(<ClearDataDialog onClose={() => {}} />);
+    render(<ClearDataDialog onClose={() => {}} clearAudioCache={async () => true} />);
     const dialog = screen.getByRole('dialog', { name: 'Clear app data' });
 
     await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Select all' }));
@@ -152,6 +152,48 @@ describe('ClearDataDialog', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
       /This browser blocked local storage/
     );
+  });
+
+  it('waits for audio cache removal and reports when cached MOSS audio cannot be deleted', async () => {
+    let finishCache!: (ok: boolean) => void;
+    const pendingCache = new Promise<boolean>((resolve) => {
+      finishCache = resolve;
+    });
+    const clearAudioCache = vi.fn<() => Promise<boolean>>(() => pendingCache);
+
+    localStorage.setItem('bot-tts-rate', '1.5');
+    render(<ClearDataDialog onClose={() => {}} clearAudioCache={clearAudioCache} />);
+    const dialog = screen.getByRole('dialog', { name: 'Clear app data' });
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Select all' }));
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /Read-aloud settings/ }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Clear selected data' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Yes, clear data' }));
+
+    expect(clearAudioCache).toHaveBeenCalledOnce();
+    expect(localStorage.getItem('bot-tts-rate')).toBeNull();
+    expect(within(dialog).queryByRole('heading', { name: 'Data cleared' })).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Clearing…' })).toBeDisabled();
+
+    finishCache(false);
+    expect(await within(dialog).findByText('Data could not be fully cleared')).toBeInTheDocument();
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      /cached MOSS audio could not be removed/
+    );
+    expect(within(dialog).queryByText(/This browser blocked local storage/)).toBeNull();
+  });
+
+  it('completes without deleting audio cache when speech is not selected', async () => {
+    seedPosition();
+    const clearAudioCache = vi.fn<() => Promise<boolean>>(async () => true);
+    render(<ClearDataDialog onClose={() => {}} clearAudioCache={clearAudioCache} />);
+    const dialog = screen.getByRole('dialog', { name: 'Clear app data' });
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Select all' }));
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Reading position' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Clear selected data' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Yes, clear data' }));
+
+    await within(dialog).findByRole('heading', { name: 'Data cleared' });
+    expect(clearAudioCache).not.toHaveBeenCalled();
   });
 });
 
@@ -205,5 +247,33 @@ describe('AppLayout Clear app data integration', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.queryByRole('dialog', { name: 'Clear app data' })).toBeNull();
+  });
+
+  it('contain Tab focus, close on Escape once, and return focus to the header trigger', async () => {
+    renderLayout();
+    const opener = await screen.findByRole('button', { name: 'Clear app data' });
+    const pageHeadingTrigger = screen.getByRole('link', { name: 'Contents' });
+    opener.focus();
+    await userEvent.keyboard('{Enter}');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Clear app data' });
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(pageHeadingTrigger).not.toBeNull();
+
+    // Background navigation inside header is inert while dialog is open.
+    const header = opener.closest('header');
+    expect(header?.getAttribute('inert')).not.toBeNull();
+    expect(header?.getAttribute('aria-hidden')).toBe('true');
+
+    for (let i = 0; i < 30; i += 1) {
+      await userEvent.keyboard(i % 5 === 4 ? '{Shift>}{Tab}{/Shift}' : '{Tab}');
+      expect(dialog.contains(document.activeElement)).toBe(true);
+    }
+
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Clear app data' })).toBeNull();
+    expect(header?.hasAttribute('inert')).toBe(false);
+    expect(header?.getAttribute('aria-hidden')).not.toBe('true');
+    expect(opener).toHaveFocus();
   });
 });

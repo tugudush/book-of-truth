@@ -321,19 +321,25 @@ export function createMossSpeechAdapter(options: MossAdapterOptions): MossSpeech
     },
 
     prefetch(utterances: readonly SpeechSynthesisUtteranceLike[]): void {
-      if (disposed) return;
+      if (disposed || utterances.length === 0) return;
       const generation = prefetchSeq;
-      for (const utterance of utterances) {
+      // Audio-cache keys are hashed asynchronously (WebCrypto worker threads).
+      // Resolving them all before enqueueing keeps prefetch order equal to
+      // reading order instead of digest completion order.
+      const items = utterances.map((utterance) => {
         const voiceId = utterance.voice?.voiceURI ?? defaultVoiceId;
         const text = utterance.text;
-        void cacheKeyFor(voiceId, text).then((key) => {
-          if (disposed || generation !== prefetchSeq) return;
-          if (prefetchSeen.has(key) || inFlight.has(key)) return;
-          prefetchSeen.add(key);
-          prefetchQueue.push({ key, voiceId, text });
-          pumpPrefetch();
-        });
-      }
+        return cacheKeyFor(voiceId, text).then((key) => ({ key, voiceId, text }));
+      });
+      void Promise.all(items).then((resolvedItems) => {
+        if (disposed || generation !== prefetchSeq) return;
+        for (const item of resolvedItems) {
+          if (prefetchSeen.has(item.key) || inFlight.has(item.key)) continue;
+          prefetchSeen.add(item.key);
+          prefetchQueue.push(item);
+        }
+        pumpPrefetch();
+      });
     },
 
     dispose,
