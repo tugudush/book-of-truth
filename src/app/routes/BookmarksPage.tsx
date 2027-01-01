@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
 import { Link } from 'react-router';
 import {
   MAX_BOOKMARK_NOTE_LENGTH,
@@ -24,6 +32,92 @@ function formatSavedDate(iso: string): string {
 
 export function BookmarksPage() {
   useDocumentTitle('Bookmarks');
+  return (
+    <>
+      <div className="crumbs">
+        <Link to="/">Contents</Link> › Bookmarks
+      </div>
+      <h1>Bookmarks</h1>
+      <BookmarksContent />
+    </>
+  );
+}
+
+export function BookmarksDialog({ onClose }: { onClose: () => void }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [hasScrollbar, setHasScrollbar] = useState(false);
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    const body = bodyRef.current;
+    const content = contentRef.current;
+    if (!dialog || !body || !content) return;
+    if (!dialog.open) dialog.showModal();
+    const updateScrollbar = () => setHasScrollbar(body.scrollHeight > body.clientHeight);
+    const observer = new ResizeObserver(updateScrollbar);
+    observer.observe(body);
+    observer.observe(content);
+    updateScrollbar();
+    const onBackdropClick = (event: MouseEvent) => {
+      if (event.target !== dialog) return;
+      const rect = dialog.getBoundingClientRect();
+      if (
+        event.clientX < rect.left ||
+        event.clientX > rect.right ||
+        event.clientY < rect.top ||
+        event.clientY > rect.bottom
+      ) {
+        dialog.close();
+      }
+    };
+    dialog.addEventListener('click', onBackdropClick);
+    return () => {
+      observer.disconnect();
+      dialog.removeEventListener('click', onBackdropClick);
+    };
+  }, []);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="clear-dialog bookmarks-dialog"
+      aria-labelledby="bookmarks-dialog-title"
+      onClose={onClose}
+    >
+      <div className="clear-dialog-header">
+        <h2 id="bookmarks-dialog-title">Bookmarks</h2>
+        <button
+          type="button"
+          className="btn-subtle"
+          aria-label="Close"
+          title="Close"
+          autoFocus
+          onClick={() => dialogRef.current?.close()}
+        >
+          ✕
+        </button>
+      </div>
+      <div
+        ref={bodyRef}
+        className={hasScrollbar ? 'clear-dialog-body has-scrollbar' : 'clear-dialog-body'}
+      >
+        <div ref={contentRef} className="bookmarks-dialog-content">
+          <BookmarksContent inDialog onNavigate={() => dialogRef.current?.close()} />
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+function BookmarksContent({
+  inDialog = false,
+  onNavigate,
+}: {
+  inDialog?: boolean;
+  onNavigate?: () => void;
+}) {
   const { entries, remove, clear, setNote } = useBookmarks();
   const [storageAvailable, setStorageAvailable] = useState(true);
   const [clearArmed, setClearArmed] = useState(false);
@@ -54,6 +148,7 @@ export function BookmarksPage() {
     if (!editingKey) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      event.preventDefault();
       setEditingKey(null);
       setDraftNote('');
     };
@@ -147,26 +242,33 @@ export function BookmarksPage() {
   const statusText = !storageAvailable
     ? 'Browser storage is unavailable in this session.'
     : (statusMessage ?? `${count} ${count === 1 ? 'bookmark' : 'bookmarks'} saved.`);
+  const handleNavigate = (event: ReactMouseEvent<HTMLAnchorElement>) => {
+    if (
+      event.button === 0 &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.shiftKey &&
+      !event.altKey
+    ) {
+      onNavigate?.();
+    }
+  };
 
   return (
     <>
-      <div className="crumbs">
-        <Link to="/">Contents</Link> › Bookmarks
-      </div>
-      <h1>Bookmarks</h1>
       <p className="lede">
         Saved messages and resources are stored locally in this browser. Add a note to any bookmark,
         or export a backup with “Back up or restore data” in the header.
       </p>
 
       <div className="bookmarks-toolbar">
-        <p className="status" id="bookmarks-status" aria-live="polite">
+        <p className="status" id={inDialog ? undefined : 'bookmarks-status'} aria-live="polite">
           {statusText}
         </p>
         <button
           type="button"
           className={clearArmed ? 'btn-subtle btn-danger' : 'btn-subtle'}
-          id="bookmarks-clear"
+          id={inDialog ? undefined : 'bookmarks-clear'}
           hidden={!storageAvailable || count === 0}
           onClick={onClear}
         >
@@ -206,11 +308,18 @@ export function BookmarksPage() {
         </div>
       )}
 
-      <div id="bookmarks-list">
+      <div id={inDialog ? undefined : 'bookmarks-list'}>
         {!storageAvailable || count === 0 ? (
           <p className="status">
             No bookmarks yet. Open any message or resource and select “Bookmark”.{' '}
-            <Link to="/">Browse contents</Link> or <Link to="/search">search pages</Link>.
+            <Link to="/" onClick={handleNavigate}>
+              Browse contents
+            </Link>{' '}
+            or{' '}
+            <Link to="/search" onClick={handleNavigate}>
+              search pages
+            </Link>
+            .
           </p>
         ) : filtered.length === 0 ? (
           <p className="status">No bookmarks match your search or filter.</p>
@@ -230,7 +339,9 @@ export function BookmarksPage() {
               <div className="bookmark-item" key={itemKey}>
                 <div className="bookmark-body">
                   <h3>
-                    <Link to={resolveBookmarkHref(entry, '/')}>{entry.title}</Link>
+                    <Link to={resolveBookmarkHref(entry, '/')} onClick={handleNavigate}>
+                      {entry.title}
+                    </Link>
                   </h3>
                   <p className="meta">{metaParts.join(' · ')}</p>
                   {isEditing ? (

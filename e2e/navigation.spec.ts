@@ -55,3 +55,71 @@ test('links inside a message article navigate inside the SPA', async ({ page }) 
     await page.evaluate(() => (window as unknown as { __spaMarker?: string }).__spaMarker)
   ).toBe('kept');
 });
+
+test('long message titles fit within a narrow screen', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/pages/i-am-present-in-the-most-holy-eucharist-through-t');
+  const heading = page.getByRole('heading', { level: 1 });
+  await expect(heading).toContainText('Transubstantiation');
+  const size = await heading.evaluate((element) => ({
+    clientWidth: element.clientWidth,
+    scrollWidth: element.scrollWidth,
+  }));
+  expect(size.scrollWidth).toBeLessThanOrEqual(size.clientWidth);
+});
+
+test('reading content uses the available width on mobile', async ({ page }) => {
+  for (const width of [320, 375, 412]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const path of ['/pages/sins-are-breaking-my-sacred-heart', '/resources/earthquakes.5']) {
+      await page.goto(path);
+      const article = page.locator('main > article');
+      await expect(article).toBeVisible();
+      const layout = await article.evaluate((element) => {
+        const styles = getComputedStyle(element);
+        const contentWidth =
+          element.clientWidth -
+          Number.parseFloat(styles.paddingLeft) -
+          Number.parseFloat(styles.paddingRight);
+        return {
+          contentWidth,
+          articleWidth: element.getBoundingClientRect().width,
+          pageWidth: document.documentElement.scrollWidth,
+          viewportWidth: document.documentElement.clientWidth,
+        };
+      });
+      expect(layout.contentWidth / layout.articleWidth, `${path} at ${width}px`).toBeGreaterThan(
+        0.88
+      );
+      expect(layout.pageWidth).toBeLessThanOrEqual(layout.viewportWidth);
+    }
+  }
+});
+
+test('section indexes fit narrow screens without horizontal scrolling', async ({ page }) => {
+  for (const width of [320, 375]) {
+    await page.setViewportSize({ width, height: 640 });
+    for (const path of [
+      '/volume-i',
+      '/volume-ii',
+      '/volume-iii',
+      '/volume-iv',
+      '/volume-v',
+      '/crusade-prayers',
+      '/litanies',
+      '/resources',
+    ]) {
+      await page.goto(path);
+      await expect(page.locator('ul.toc li').first()).toBeVisible();
+      const overflow = await page.evaluate(() => ({
+        viewport: document.documentElement.clientWidth,
+        page: document.documentElement.scrollWidth,
+        entries: Array.from(document.querySelectorAll('ul.toc li a, ul.toc .date')).filter(
+          (element) => element.scrollWidth > element.clientWidth
+        ).length,
+      }));
+      expect(overflow.page, path).toBeLessThanOrEqual(overflow.viewport);
+      expect(overflow.entries, path).toBe(0);
+    }
+  }
+});

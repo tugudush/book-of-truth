@@ -16,7 +16,8 @@ export default defineConfig({
     {
       name: 'mobile-chromium',
       use: { ...devices['Pixel 5'] },
-      testMatch: /(smoke|navigation|continuation|reading-position)\.spec\.ts/,
+      testMatch:
+        /(smoke|navigation|continuation|reading-position|bookmarks|notes-and-backup|clear-data|search|resources|read-aloud)\.spec\.ts/,
     },
   ],
   webServer: {

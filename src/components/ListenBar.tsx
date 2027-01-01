@@ -34,6 +34,13 @@ export function ListenBar({ targetLabel = 'this message' }: ListenBarProps) {
     if (target === 'key') keyInputRef.current?.focus();
     else if (target === 'moss-voice') mossVoiceSelectRef.current?.focus();
     else engineSelectRef.current?.focus();
+    const popover = popoverRef.current;
+    if (popover && window.matchMedia('(max-width: 768px), (max-height: 480px)').matches) {
+      const maxHeight = Number.parseFloat(window.getComputedStyle(popover).maxHeight);
+      if (popover.getBoundingClientRect().top + maxHeight > window.innerHeight) {
+        popover.closest('.listen-bar')?.scrollIntoView({ block: 'start' });
+      }
+    }
     initialFocusRef.current = 'engine';
   }, [popoverOpen]);
 
