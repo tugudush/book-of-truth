@@ -72,6 +72,33 @@ test('clear all requires a confirmation click', async ({ page }) => {
   await expect(page.locator('#bookmarks-status')).toHaveText('0 bookmarks saved.');
 });
 
+test('bookmarking a message prompts for an optional note', async ({ page }) => {
+  await page.goto(MESSAGE);
+
+  await page.locator('.bookmark-btn').click();
+  const prompt = page.getByRole('dialog', { name: 'Bookmark note' });
+  await expect(prompt).toBeVisible();
+  await expect(page.locator('[data-bookmark-count]')).toHaveText(' (1)');
+
+  await prompt.getByLabel('Bookmark note (optional)').fill('Read again during Advent');
+  await prompt.getByRole('button', { name: 'Save note' }).click();
+  await expect(prompt).toHaveCount(0);
+
+  await page.locator('header.site nav a', { hasText: 'Bookmarks' }).click();
+  await expect(page.locator('.bookmark-note')).toHaveText('Read again during Advent');
+
+  // Skipping or pressing Escape keeps the bookmark without adding a note.
+  await page.locator('.bookmark-item a').click();
+  await page.locator('.bookmark-btn').click();
+  await expect(page.locator('.bookmark-btn')).toHaveAttribute('aria-pressed', 'false');
+
+  await page.locator('.bookmark-btn').click();
+  await expect(page.getByRole('dialog', { name: 'Bookmark note' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Bookmark note' })).toHaveCount(0);
+  await expect(page.locator('.bookmark-btn')).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('bookmarks sync across tabs through the storage event', async ({ context, page }) => {
   await page.goto('/pages/intro');
   const other = await context.newPage();

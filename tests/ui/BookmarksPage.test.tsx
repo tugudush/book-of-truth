@@ -55,6 +55,53 @@ describe('Bookmarks', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Remove bookmark' }));
     await waitFor(() => expect(screen.getByTestId('count')).toHaveTextContent('0'));
+    expect(screen.queryByRole('dialog', { name: 'Bookmark note' })).not.toBeInTheDocument();
+  });
+
+  it('prompts for an optional bookmark note when bookmarking a message', async () => {
+    renderBookmarks(
+      <BookmarkButton
+        kind="page"
+        slug="intro"
+        title="Introduction"
+        href="/pages/intro"
+        section="Introduction"
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Bookmark this page' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Bookmark note' });
+
+    const noteInput = screen.getByLabelText('Bookmark note (optional)');
+    await userEvent.type(noteInput, '  Reflect on hope  ');
+    await userEvent.click(screen.getByRole('button', { name: 'Save note' }));
+
+    expect(screen.queryByRole('dialog', { name: 'Bookmark note' })).not.toBeInTheDocument();
+    const stored = JSON.parse(localStorage.getItem('bot-bookmarks') ?? '[]') as Array<{
+      slug: string;
+      note?: string;
+    }>;
+    expect(stored).toHaveLength(1);
+    expect(stored[0].note).toBe('Reflect on hope');
+    expect(dialog).not.toBeInTheDocument();
+  });
+
+  it('keeps the bookmark without a note when skipping the note prompt', async () => {
+    renderBookmarks(
+      <BookmarkButton kind="page" slug="intro" title="Introduction" href="/pages/intro" />
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Bookmark this page' }));
+    await screen.findByRole('dialog', { name: 'Bookmark note' });
+    await userEvent.click(screen.getByRole('button', { name: 'Skip' }));
+
+    expect(screen.queryByRole('dialog', { name: 'Bookmark note' })).not.toBeInTheDocument();
+    const stored = JSON.parse(localStorage.getItem('bot-bookmarks') ?? '[]') as Array<{
+      slug: string;
+      note?: string;
+    }>;
+    expect(stored).toHaveLength(1);
+    expect(stored[0].note).toBeUndefined();
   });
 
   it('lists saved bookmarks, removes one, and clears all with confirmation', async () => {
