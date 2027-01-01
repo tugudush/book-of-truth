@@ -114,6 +114,30 @@ test('settings popover opens, focuses the engine, closes on Escape, and persists
   await expect(page.locator('.listen-rate-value')).toHaveText('1.5×');
 });
 
+test('voice settings remain visible when opened near the bottom of a mobile viewport', async ({
+  page,
+}) => {
+  for (const viewport of [
+    { width: 320, height: 568 },
+    { width: 375, height: 812 },
+    { width: 640, height: 320 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto(MESSAGE);
+    const settings = page.locator('.listen-settings-btn');
+    await settings.scrollIntoViewIfNeeded();
+    await settings.click();
+    await page.locator('#listen-engine').selectOption('moss');
+    const bounds = await page.locator('#listen-popover').evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return { top: rect.top, bottom: rect.bottom, height: window.innerHeight };
+    });
+    expect(bounds.top).toBeGreaterThanOrEqual(0);
+    expect(bounds.bottom).toBeLessThanOrEqual(bounds.height);
+    await expect(page.locator('#listen-popover')).toHaveCSS('overflow-y', 'auto');
+  }
+});
+
 test('blocked speech shows the alert and Dismiss clears it', async ({ page }) => {
   await installSpeechStub(page, { failCode: 'not-allowed' });
   await page.goto(MESSAGE);

@@ -142,6 +142,7 @@ h1 {
   font-size: 1.65rem;
   line-height: 1.25;
   margin: 0.3rem 0 0.5rem;
+  overflow-wrap: anywhere;
 }
 
 h2 {
@@ -228,10 +229,14 @@ ul.toc .date {
 
 @media (max-width: 600px) {
   ul.toc li {
-    grid-template-columns: 3.1rem 1fr;
+    grid-template-columns: 3.1rem minmax(0, 1fr);
+  }
+  ul.toc li a {
+    overflow-wrap: anywhere;
   }
   ul.toc .date {
     grid-column: 2;
+    white-space: normal;
   }
 }
 
@@ -813,6 +818,7 @@ mark {
 .bookmark-control {
   position: relative;
   display: inline-flex;
+  margin-left: auto;
 }
 
 .bookmark-note-prompt {

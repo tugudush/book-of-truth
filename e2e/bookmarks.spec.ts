@@ -99,6 +99,33 @@ test('bookmarking a message prompts for an optional note', async ({ page }) => {
   await expect(page.locator('.bookmark-btn')).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('bookmark note prompt stays within narrow viewports', async ({ page }) => {
+  for (const path of [MESSAGE, '/resources/earthquakes.5']) {
+    for (const viewport of [
+      { width: 320, height: 640 },
+      { width: 375, height: 667 },
+      { width: 640, height: 320 },
+      { width: 768, height: 1024 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.goto(path);
+      await page.getByRole('button', { name: 'Bookmark this page' }).click();
+      const prompt = page.getByRole('dialog', { name: 'Bookmark note' });
+      await expect(prompt).toBeVisible();
+      const bounds = await prompt.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        return { left: rect.left, right: rect.right, width: window.innerWidth };
+      });
+      expect(bounds.left).toBeGreaterThanOrEqual(0);
+      expect(bounds.right).toBeLessThanOrEqual(bounds.width);
+      await prompt.getByLabel('Bookmark note (optional)').fill('A mobile note');
+      await prompt.getByRole('button', { name: 'Save note' }).click();
+      await expect(prompt).toHaveCount(0);
+      await page.getByRole('button', { name: 'Remove bookmark' }).click();
+    }
+  }
+});
+
 test('bookmarks sync across tabs through the storage event', async ({ context, page }) => {
   await page.goto('/pages/intro');
   const other = await context.newPage();
