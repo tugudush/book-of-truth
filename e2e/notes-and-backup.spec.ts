@@ -31,7 +31,8 @@ test('bookmark notes and personal notes persist, filter, and list on My notes', 
     .getByRole('link', { name: /Bookmarks/ })
     .first()
     .click();
-  await expect(page).toHaveURL(/\/bookmarks$/);
+  const bookmarks = page.getByRole('dialog', { name: 'Bookmarks' });
+  await expect(bookmarks).toBeVisible();
   await page.getByRole('button', { name: 'Add note' }).first().click();
   await page.locator('.bookmark-note-editor textarea').fill('Study Isaiah cross-references');
   await page.getByRole('button', { name: 'Save note' }).click();
@@ -45,6 +46,7 @@ test('bookmark notes and personal notes persist, filter, and list on My notes', 
   await expect(page.getByText('No bookmarks match your search or filter.')).toBeVisible();
 
   // My notes page lists the personal note and its badge navigates there.
+  await bookmarks.getByRole('button', { name: 'Close' }).click();
   await page.locator('header.site nav').getByRole('link', { name: /Notes/ }).click();
   await expect(page).toHaveURL(/\/notes$/);
   await expect(page.locator('.note-card')).toHaveCount(1);

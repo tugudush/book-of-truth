@@ -68,6 +68,34 @@ test('long message titles fit within a narrow screen', async ({ page }) => {
   expect(size.scrollWidth).toBeLessThanOrEqual(size.clientWidth);
 });
 
+test('reading content uses the available width on mobile', async ({ page }) => {
+  for (const width of [320, 375, 412]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const path of ['/pages/sins-are-breaking-my-sacred-heart', '/resources/earthquakes.5']) {
+      await page.goto(path);
+      const article = page.locator('main > article');
+      await expect(article).toBeVisible();
+      const layout = await article.evaluate((element) => {
+        const styles = getComputedStyle(element);
+        const contentWidth =
+          element.clientWidth -
+          Number.parseFloat(styles.paddingLeft) -
+          Number.parseFloat(styles.paddingRight);
+        return {
+          contentWidth,
+          articleWidth: element.getBoundingClientRect().width,
+          pageWidth: document.documentElement.scrollWidth,
+          viewportWidth: document.documentElement.clientWidth,
+        };
+      });
+      expect(layout.contentWidth / layout.articleWidth, `${path} at ${width}px`).toBeGreaterThan(
+        0.88
+      );
+      expect(layout.pageWidth).toBeLessThanOrEqual(layout.viewportWidth);
+    }
+  }
+});
+
 test('section indexes fit narrow screens without horizontal scrolling', async ({ page }) => {
   for (const width of [320, 375]) {
     await page.setViewportSize({ width, height: 640 });
