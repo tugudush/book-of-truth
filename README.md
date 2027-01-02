@@ -32,7 +32,12 @@ npm run ltfb           # lint, typecheck, format, build
 
 `npm run dev` and `npm run build` first run `scripts/sync-assets.mjs` (copies PDFs and resource images into
 `public/resources/`) and `scripts/build-data.mjs` (splits `data/*.json` and the resource Markdown into per-route JSON
-under `public/data/`). Both output folders are generated and git-ignored.
+under `public/data/`). Both output folders are generated and git-ignored. For **Daily Crusade Prayers** (resource 68),
+additional separate Markdown pages under `book-of-truth/resources/daily-crusade-prayers/` are built into their own
+resource pages: a **Daily Prayers** page with the prayers recited every day, plus **seven separate pages (Monday–Sunday)**
+holding each day's theme and themed Crusade Prayers. Both the Downloads & Resources list and the booklet's page
+(`/resources/daily-crusade-prayers.68`, now a directory of those pages) link to each separate page, with day-switcher
+buttons and previous/next day links between them.
 
 Includes full-text client-side search (`/search`) with phrase matching, content/section filters, date-range filtering, and
 incremental results, plus **notes search scopes** (`Archive` / `My notes` / `Bookmark notes`, `?scope=personal` or

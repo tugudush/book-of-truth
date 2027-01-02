@@ -30,6 +30,56 @@ const moduleDir = import.meta.dirname ?? path.dirname(fileURLToPath(import.meta.
 export const DEFAULT_ROOT = path.resolve(moduleDir, '..');
 const BASE_TOKEN = '__BASE__';
 const SEAL_OF_LIVING_GOD_RE = /seal of (?:the )?living god/i;
+const DAILY_CRUSADE_FOLDER = 'daily-crusade-prayers';
+export const DAILY_CRUSADE_PARENT_SLUG = 'daily-crusade-prayers.68';
+
+// Separate pages generated for resource 68: common Daily Prayers plus one page per day (Mon–Sun).
+export const DAILY_CRUSADE_PARTS = [
+  {
+    key: 'daily',
+    file: 'daily-prayers.md',
+    slug: 'daily-crusade-prayers-daily',
+    label: 'Daily Prayers',
+  },
+  {
+    key: 'monday',
+    file: 'monday.md',
+    slug: 'daily-crusade-prayers-monday',
+    label: 'Monday',
+  },
+  {
+    key: 'tuesday',
+    file: 'tuesday.md',
+    slug: 'daily-crusade-prayers-tuesday',
+    label: 'Tuesday',
+  },
+  {
+    key: 'wednesday',
+    file: 'wednesday.md',
+    slug: 'daily-crusade-prayers-wednesday',
+    label: 'Wednesday',
+  },
+  {
+    key: 'thursday',
+    file: 'thursday.md',
+    slug: 'daily-crusade-prayers-thursday',
+    label: 'Thursday',
+  },
+  {
+    key: 'friday',
+    file: 'friday.md',
+    slug: 'daily-crusade-prayers-friday',
+    label: 'Friday',
+  },
+  {
+    key: 'saturday',
+    file: 'saturday.md',
+    slug: 'daily-crusade-prayers-saturday',
+    label: 'Saturday',
+  },
+  { key: 'sunday', file: 'sunday.md', slug: 'daily-crusade-prayers-sunday', label: 'Sunday' },
+];
+
 const RETRYABLE_CODES = new Set(['EPERM', 'EACCES', 'EBUSY']);
 const TMP_FILE_MARKER = '.data-tmp-';
 
@@ -346,14 +396,16 @@ async function stageArchiveData(stageDir, dataDir, resourceMdDir, fsOps) {
   }
 
   const resourceSearchEntries = [];
+  const extraResourceSearchEntries = [];
   const categories = new Map();
+  let extraResourcePages = 0;
   for (const resource of resourcesArchive.resources) {
     const prefix = String(resource.id).padStart(3, '0');
     const mdFile = mdByPrefix.get(prefix);
     const hasMarkdown = Boolean(mdFile && (await pathExists(fsOps, mdFile)));
     const bodyMarkdown =
       hasMarkdown && mdFile ? extractResourceBodyMarkdown(await readFile(mdFile, 'utf8')) : '';
-    const bodyHtml = hasMarkdown ? renderResourceMarkdown(bodyMarkdown, BASE_TOKEN) : '';
+    const baseBodyHtml = hasMarkdown ? renderResourceMarkdown(bodyMarkdown, BASE_TOKEN) : '';
     const bodyText = hasMarkdown ? markdownToPlainText(bodyMarkdown) : resource.description || '';
     const pdfHref = resource.file
       ? withBase(`resources/files/${path.basename(resource.file.path)}`, BASE_TOKEN)
@@ -363,11 +415,10 @@ async function stageArchiveData(stageDir, dataDir, resourceMdDir, fsOps) {
     const page = {
       ...resource,
       hasMarkdown,
-      bodyHtml,
+      bodyHtml: baseBodyHtml,
       pdfHref,
       directDownload,
     };
-    await writeJsonTo(path.join(stageDir, 'resources', `${resource.slug}.json`), page);
 
     const category = resource.category || 'Other';
     const item = {
@@ -382,6 +433,82 @@ async function stageArchiveData(stageDir, dataDir, resourceMdDir, fsOps) {
       hasMarkdown,
       ...(resource.file?.name ? { fileName: resource.file.name } : {}),
     };
+
+    let searchText = bodyText || resource.description || '';
+    if (resource.slug === DAILY_CRUSADE_PARENT_SLUG) {
+      const partsBaseDir = path.join(resourceMdDir, DAILY_CRUSADE_FOLDER);
+      const partEntries = [];
+      let partsAvailable = await pathExists(fsOps, partsBaseDir);
+      if (partsAvailable) {
+        for (const part of DAILY_CRUSADE_PARTS) {
+          const partPath = path.join(partsBaseDir, part.file);
+          if (!(await pathExists(fsOps, partPath))) {
+            partsAvailable = false;
+            break;
+          }
+          partEntries.push({ ...part, mdPath: partPath });
+        }
+      }
+
+      if (partsAvailable) {
+        const parsedParts = [];
+        for (const part of partEntries) {
+          const rawMd = await readFile(part.mdPath, 'utf8');
+          const h1Match = rawMd.replace(/\r\n/g, '\n').match(/^#\s+(.+)$/m);
+          parsedParts.push({
+            ...part,
+            title: h1Match ? h1Match[1].trim() : part.label,
+            bodyMarkdown: extractResourceBodyMarkdown(rawMd),
+          });
+        }
+
+        const parentNeighbour = { slug: resource.slug, title: resource.title };
+        const siblings = parsedParts.map((p) => ({ slug: p.slug, title: p.label }));
+        for (let index = 0; index < parsedParts.length; index += 1) {
+          const part = parsedParts[index];
+          const prev = index > 0 ? parsedParts[index - 1] : null;
+          const next = index < parsedParts.length - 1 ? parsedParts[index + 1] : null;
+          const partHtml = renderResourceMarkdown(part.bodyMarkdown, BASE_TOKEN);
+          const partText = markdownToPlainText(part.bodyMarkdown);
+          const partPayload = {
+            ...resource,
+            slug: part.slug,
+            title: part.title,
+            description: `${resource.title} · ${part.label}`,
+            hasMarkdown: true,
+            bodyHtml: partHtml,
+            pdfHref,
+            directDownload: false,
+            siblings,
+            parent: parentNeighbour,
+            prev: prev ? { slug: prev.slug, title: prev.label } : null,
+            next: next ? { slug: next.slug, title: next.label } : null,
+          };
+          await writeJsonTo(path.join(stageDir, 'resources', `${part.slug}.json`), partPayload);
+          extraResourcePages += 1;
+          extraResourceSearchEntries.push({
+            kind: 'resource',
+            slug: part.slug,
+            href: withBase(`resources/${part.slug}`, BASE_TOKEN),
+            title: part.title,
+            ...searchDateFields(resource.date),
+            section: `Downloads · ${category}`,
+            text: partText,
+          });
+        }
+
+        item.children = parsedParts.map((p) => ({ slug: p.slug, title: p.title }));
+        page.children = item.children;
+        page.bodyHtml = renderResourceMarkdown(
+          'This booklet separates the **Daily Prayers** recited every day from the themed Crusade Prayers for **each day from Monday to Sunday**. Each group now has its own page below, so you no longer need to scroll through one long combined page.',
+          BASE_TOKEN
+        );
+        searchText =
+          'Daily Crusade Prayers booklet split into separate pages: Daily Prayers recited every day, plus Monday through Sunday themed crusade prayers by weekday and theme.';
+      }
+    }
+
+    await writeJsonTo(path.join(stageDir, 'resources', `${resource.slug}.json`), page);
     const list = categories.get(category) ?? [];
     list.push(item);
     categories.set(category, list);
@@ -394,7 +521,7 @@ async function stageArchiveData(stageDir, dataDir, resourceMdDir, fsOps) {
       title: resource.title,
       ...searchDateFields(resource.date),
       section: `Downloads · ${category}`,
-      text: bodyText || resource.description || '',
+      text: searchText,
       ...(directDownload && pdfHref && resource.file?.name ? { download: resource.file.name } : {}),
     });
   }
@@ -413,12 +540,17 @@ async function stageArchiveData(stageDir, dataDir, resourceMdDir, fsOps) {
     section: page.sectionTitle || (page.kind === 'intro' ? 'Introduction' : ''),
     text: page.bodyText,
   }));
-  const searchEntries = [...pageSearchEntries, ...resourceSearchEntries];
+  const searchEntries = [
+    ...pageSearchEntries,
+    ...resourceSearchEntries,
+    ...extraResourceSearchEntries,
+  ];
   await writeJsonTo(path.join(stageDir, 'search-index.json'), searchEntries);
 
   return {
     pages: ordered.length,
     resources: resourcesArchive.resources.length,
+    resourceFiles: resourcesArchive.resources.length + extraResourcePages,
     categories: categories.size,
     searchEntries: searchEntries.length,
   };
@@ -442,7 +574,7 @@ async function verifyStagedData(stageDir, expected, fsOps) {
     searchRaw.length === expected.searchEntries &&
     resourcesIndex.count === expected.resources &&
     pageFiles.length === expected.pages &&
-    resourceFiles.length === expected.resources;
+    resourceFiles.length === expected.resourceFiles;
 
   if (!ok) {
     throw new Error(

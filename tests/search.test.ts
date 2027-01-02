@@ -477,7 +477,7 @@ test('validateDateRange rejects invalid and reversed ranges', () => {
 
 test('archive search baseline preserves match sets and normalized date coverage', () => {
   const entries = getSearchEntries();
-  assert.equal(entries.filter((entry) => entry.dateIso).length, 1569);
+  assert.equal(entries.filter((entry) => entry.dateIso).length, 1577);
   assert.equal(entries.find((entry) => entry.slug === 'intro')?.dateIso, undefined);
   assert.equal(
     entries.find((entry) => entry.slug === 'earthquake-in-europe-world-war')?.dateIso,
@@ -489,15 +489,15 @@ test('archive search baseline preserves match sets and normalized date coverage'
   );
 
   const baseline = [
-    ['mercy', 725],
-    ['seal of the living god', 97],
-    ['"seal of the living god"', 89],
-    ['warning', 393],
-    ['rosary', 96],
-    ['crusade prayer 33', 32],
+    ['mercy', 732],
+    ['seal of the living god', 103],
+    ['"seal of the living god"', 95],
+    ['warning', 399],
+    ['rosary', 102],
+    ['crusade prayer 33', 38],
     ['latin seal of the living god', 2],
     ['2012', 493],
-    ['merc', 746],
+    ['merc', 753],
     ['no-such-term-xyz', 0],
   ];
   for (const [query, count] of baseline) {

@@ -48,21 +48,21 @@ afterEach(() => {
 describe('SearchPage', () => {
   it('loads the index, searches, shows more, and syncs the URL', async () => {
     renderSearch();
-    expect(await screen.findByText('1571 pages indexed.')).toBeInTheDocument();
+    expect(await screen.findByText('1579 pages indexed.')).toBeInTheDocument();
 
     await userEvent.type(screen.getByLabelText('Search titles and text'), 'mercy');
     expect(
-      await screen.findByText('Showing 50 of 725 results', {}, { timeout: 2000 })
+      await screen.findByText('Showing 50 of 732 results', {}, { timeout: 2000 })
     ).toBeInTheDocument();
     expect(document.querySelectorAll('.result')).toHaveLength(50);
     expect(window.location.search).toContain('q=mercy');
 
     await userEvent.click(screen.getByRole('button', { name: /Show more results/ }));
-    expect(screen.getByText('Showing 100 of 725 results')).toBeInTheDocument();
+    expect(screen.getByText('Showing 100 of 732 results')).toBeInTheDocument();
     expect(document.querySelectorAll('.result')).toHaveLength(100);
 
     await userEvent.click(screen.getByLabelText('Exact phrase'));
-    expect(await screen.findByText('Showing 50 of 725 results for “mercy”')).toBeInTheDocument();
+    expect(await screen.findByText('Showing 50 of 732 results for “mercy”')).toBeInTheDocument();
     expect(window.location.search).toContain('exact=1');
   });
 
@@ -101,7 +101,7 @@ describe('SearchPage', () => {
 
   it('validates the date range and resets filters', async () => {
     renderSearch();
-    await screen.findByText('1571 pages indexed.');
+    await screen.findByText('1579 pages indexed.');
 
     fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2020-01-01' } });
     fireEvent.change(screen.getByLabelText('To date'), { target: { value: '2010-01-01' } });
@@ -117,7 +117,7 @@ describe('SearchPage', () => {
         screen.queryByText('Start date must be on or before end date.')
       ).not.toBeInTheDocument()
     );
-    expect(screen.getByText('1571 pages indexed.')).toBeInTheDocument();
+    expect(screen.getByText('1579 pages indexed.')).toBeInTheDocument();
   });
 
   it('reports invalid URL filters once the index is loaded', async () => {
@@ -156,7 +156,7 @@ describe('SearchPage', () => {
     clearDataCache();
     await userEvent.click(screen.getByRole('button', { name: 'Retry loading search index' }));
     expect(
-      await screen.findByText('1571 pages indexed.', {}, { timeout: 2000 })
+      await screen.findByText('1579 pages indexed.', {}, { timeout: 2000 })
     ).toBeInTheDocument();
   });
 
@@ -232,7 +232,7 @@ describe('SearchPage', () => {
     expect(await screen.findByText('No results found.')).toBeInTheDocument();
     await userEvent.clear(screen.getByLabelText('Search titles and text'));
     expect(
-      await screen.findByText('1571 pages indexed.', {}, { timeout: 2000 })
+      await screen.findByText('1579 pages indexed.', {}, { timeout: 2000 })
     ).toBeInTheDocument();
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
   });
