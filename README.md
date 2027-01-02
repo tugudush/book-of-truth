@@ -90,7 +90,12 @@ Two voice engines are available in the **Voice and speed** popover:
   Paste your own API key from [platform.moss.cn](https://platform.moss.cn/en/app/api-keys); it is kept in
   `sessionStorage` by default, in `localStorage` only when "Remember on this device" is ticked, and is never written to
   backups or logs. Once playback starts, the rest of the message is synthesized in the background and cached in
-  IndexedDB so replays are free.
+  IndexedDB so replays are free. With **MOSS voice** set to **Automatic (recommended)**, messages
+  from Mary (closed with _Your beloved Mother_ / _Mother of Salvation_, or titled _Mother of
+  Salvation_ / _Virgin Mary_) are read with **Iona**, and messages from Jesus (e.g. _Your Jesus_)
+  **or any message that cannot be mapped** (such as sign-offs from God the Father or prayers) with
+  **Osric** — including when **Continue to the next message** moves between speakers. Picking a
+  specific voice in **MOSS voice** uses that voice for every message.
 
 Preferences (`bot-tts-engine`, `bot-tts-voice`, `bot-tts-rate`, `bot-tts-auto-next`, `bot-tts-moss-voice`,
 `bot-tts-moss-model`) live in `localStorage`. "Continue to the next message" is off by default; when enabled, finishing a

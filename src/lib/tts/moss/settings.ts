@@ -15,6 +15,17 @@ export const MOSS_MODEL_IDS: readonly MossModelId[] = [MOSS_MODELS.pro, MOSS_MOD
  */
 export const DEFAULT_MOSS_VOICE_ID = '';
 
+/** Curated public MOSS voices used by Automatic voice mode per message sender. */
+export const MOSS_AUTO_VOICE_IDS = {
+  jesus: '8145ed9d-8938-4eaf-9a33-8a0973585334',
+  mary: 'ac3d9ccb-469d-4c90-9c70-6375e803955f',
+} as const;
+
+export const MOSS_AUTO_VOICE_NAMES = {
+  jesus: 'Osric',
+  mary: 'Iona',
+} as const;
+
 export const MOSS_LANGUAGE = 'English';
 export const MOSS_PROXY_BASE = '/api/moss';
 export const MOSS_API_KEYS_URL = 'https://platform.moss.cn/en/app/api-keys';
