@@ -1616,8 +1616,34 @@ mark {
 }
 
 .listen-buffering {
-  margin: 0.35rem 0 0;
+  display: inline-flex;
+  align-items: center;
   color: var(--muted);
+}
+
+.listen-buffering[hidden] {
+  display: none;
+}
+
+.listen-spinner {
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--rule);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: listen-spin 0.8s linear infinite;
+}
+
+@keyframes listen-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .listen-spinner {
+    animation-duration: 4s;
+  }
 }
 
 .listen-alert {

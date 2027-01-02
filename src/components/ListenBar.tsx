@@ -134,6 +134,11 @@ export function ListenBar({ targetLabel = 'this message' }: ListenBarProps) {
           <span data-listen-label>{statusLabel}</span>
         </button>
 
+        <span className="listen-buffering" role="status" hidden={!state.buffering}>
+          <span className="listen-spinner" aria-hidden="true" />
+          <span className="visually-hidden">Loading audio…</span>
+        </span>
+
         <div className="listen-controls" hidden={state.status === 'idle'}>
           <button
             type="button"
@@ -196,10 +201,6 @@ export function ListenBar({ targetLabel = 'this message' }: ListenBarProps) {
           </svg>
         </button>
       </div>
-
-      <p className="listen-buffering" hidden={!state.buffering}>
-        Loading audio…
-      </p>
 
       <div className="listen-alert" role="alert" hidden={!error}>
         {error && (
