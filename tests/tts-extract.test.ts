@@ -60,6 +60,15 @@ test('inline markup is flattened without changing words', () => {
   assert.deepEqual(texts('<b>un</b>believable'), ['unbelievable']);
 });
 
+test('"Sign of the Cross" headings are skipped while their prayer is kept', () => {
+  assert.deepEqual(
+    texts(
+      '<h3>Sign of the Cross</h3><p>In the name of the Father, and of the Son, and of the Holy Spirit. Amen.</p>'
+    ),
+    ['In the name of the Father, and of the Son, and of the Holy Spirit. Amen.']
+  );
+});
+
 test('skipped elements are ignored', () => {
   assert.deepEqual(
     texts(
