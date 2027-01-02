@@ -76,7 +76,7 @@ test('Daily Crusade Prayers opens separate Daily and Monday–Sunday pages', asy
   await expect(page.locator('article.resource-article')).not.toContainText('Litany Prayer (1)');
   await expect(page.locator('.resource-day-nav a[aria-current="page"]')).toHaveText('Monday');
 
-  await page.locator('.resource-day-nav').getByRole('link', { name: 'Daily Prayers' }).click();
+  await page.locator('.resource-day-nav').getByRole('link', { name: 'Daily', exact: true }).click();
   await expect(page).toHaveURL(/\/resources\/daily-crusade-prayers-daily$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'Daily Prayers (Recited Every Day)'

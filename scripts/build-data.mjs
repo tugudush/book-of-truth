@@ -39,7 +39,7 @@ export const DAILY_CRUSADE_PARTS = [
     key: 'daily',
     file: 'daily-prayers.md',
     slug: 'daily-crusade-prayers-daily',
-    label: 'Daily Prayers',
+    label: 'Daily',
   },
   {
     key: 'monday',

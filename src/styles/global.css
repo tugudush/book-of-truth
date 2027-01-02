@@ -395,20 +395,21 @@ ul.toc .resource-sub-list a {
 .resource-day-nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.45rem;
+  gap: 0.35rem;
   margin: 0.75rem 0 1rem;
   font-family: system-ui, sans-serif;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
 }
 
 .resource-day-nav a {
   display: inline-block;
-  padding: 0.32rem 0.8rem;
+  padding: 0.3rem 0.6rem;
   border: 1px solid var(--rule);
   border-radius: 999px;
   background: var(--panel);
   color: var(--ink);
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .resource-day-nav a:hover {

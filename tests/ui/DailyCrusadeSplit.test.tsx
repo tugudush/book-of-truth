@@ -91,9 +91,9 @@ describe('Daily Crusade Prayers separate pages', () => {
     expect(dailyArticle).not.toBeNull();
 
     const nav = await screen.findByRole('navigation', { name: 'Daily Crusade Prayers pages' });
-    expect(
-      within(nav).getByRole('link', { name: 'Daily Prayers' }).getAttribute('aria-current')
-    ).toBe('page');
+    expect(within(nav).getByRole('link', { name: 'Daily' }).getAttribute('aria-current')).toBe(
+      'page'
+    );
 
     const dailyBodyEl = document.querySelector('article.resource-article')!;
     expect(dailyBodyEl.textContent).toContain('Litany Prayer (1)');
@@ -115,7 +115,7 @@ describe('Daily Crusade Prayers separate pages', () => {
       );
     });
 
-    expect(screen.getByRole('link', { name: '← Daily Prayers' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: '← Daily' }).getAttribute('href')).toBe(
       '/resources/daily-crusade-prayers-daily'
     );
     expect(screen.getByRole('link', { name: 'Tuesday →' }).getAttribute('href')).toBe(

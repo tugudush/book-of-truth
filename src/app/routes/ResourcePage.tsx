@@ -208,8 +208,8 @@ export function ResourcePage() {
 
       {dailySibling && (
         <p className="resource-daily-note">
-          Pray with <Link to={`/resources/${dailySibling.slug}`}>{dailySibling.title}</Link> — the
-          prayers recited every day are on their own page. Or choose your day above.
+          Pray with <Link to={`/resources/${dailySibling.slug}`}>Daily Prayers</Link> — the prayers
+          recited every day are on their own page. Or choose your day above.
         </p>
       )}
 
