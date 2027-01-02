@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { describeVoice } from '../lib/tts/voices.ts';
 import { describeMossVoice } from '../lib/tts/moss/voices.ts';
-import { MOSS_API_KEYS_URL, MOSS_USAGE_URL } from '../lib/tts/moss/settings.ts';
+import {
+  MOSS_API_KEYS_URL,
+  MOSS_AUTO_VOICE_NAMES,
+  MOSS_USAGE_URL,
+} from '../lib/tts/moss/settings.ts';
 import {
   DEFAULT_MOSS_VOICE_FILTER,
   MOSS_VOICE_ACCENTS,
@@ -243,6 +247,11 @@ export function SettingsPopover({
               Load more voices
             </button>
           </div>
+          <p className="listen-note" hidden={state.mossVoiceId !== null}>
+            Automatic uses {MOSS_AUTO_VOICE_NAMES.mary} for messages from Mary and{' '}
+            {MOSS_AUTO_VOICE_NAMES.jesus} for everything else. Pick a specific voice above to use it
+            for every message.
+          </p>
           <p className="listen-note" hidden={voicesStatus.length === 0}>
             {voicesStatus}
           </p>

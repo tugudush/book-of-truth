@@ -45,9 +45,16 @@ import {
   toMossVoiceQuery,
   type MossVoiceFilter,
 } from './moss/voiceFilters.ts';
-import { MOSS_AUTO_START_TIMEOUT_MS, MOSS_MODELS, type MossModelKey } from './moss/settings.ts';
+import {
+  MOSS_AUTO_START_TIMEOUT_MS,
+  MOSS_AUTO_VOICE_IDS,
+  MOSS_AUTO_VOICE_NAMES,
+  MOSS_MODELS,
+  type MossModelKey,
+} from './moss/settings.ts';
 import { isMossSupported } from './moss/support.ts';
 import { mossVoiceToSpeechVoice, pickMossVoice } from './moss/voices.ts';
+import { detectMessageSender } from './speaker.ts';
 
 export interface SpeechControllerState {
   supported: boolean;
@@ -192,6 +199,7 @@ export class SpeechController {
   private mossConfigLoaded = false;
   private mossNextCursor: string | null = null;
   private latchedMossVoiceId: string | null = null;
+  private pageAutoVoice: MossVoice | null = null;
   private playSeq = 0;
   private mossVoicesRequest = 0;
   private mossVoicesAbort: AbortController | null = null;
@@ -319,6 +327,7 @@ export class SpeechController {
   }
 
   private resolveMossVoice(): MossVoice | null {
+    if (!this.state.mossVoiceId && this.pageAutoVoice) return this.pageAutoVoice;
     const picked = pickMossVoice(
       this.state.mossVoices,
       this.state.mossVoiceId ?? this.latchedMossVoiceId
@@ -348,6 +357,32 @@ export class SpeechController {
   }
 
   /**
+   * In MOSS "Automatic" mode (no explicit voice id), pick the sender's voice
+   * by fixed voice ID: Iona for Mary, and Osric for Jesus plus every message
+   * whose sender cannot be mapped. The IDs work directly without loading the
+   * dropdown's voice list first.
+   */
+  private resolveAutoVoiceForPage(): MossVoice | null {
+    if (this.state.mossVoiceId) return null;
+    let sender: 'jesus' | 'mary' = 'jesus';
+    try {
+      sender = detectMessageSender(this.ensureBlocks()) ?? 'jesus';
+    } catch {
+      sender = 'jesus';
+    }
+    const id = MOSS_AUTO_VOICE_IDS[sender];
+    const loaded = this.state.mossVoices.find((voice) => voice.id === id);
+    if (loaded) return loaded;
+    return {
+      id,
+      name: MOSS_AUTO_VOICE_NAMES[sender],
+      language: 'en-US',
+      tags: [],
+      voiceTags: [],
+    };
+  }
+
+  /**
    * Switches the controller to the page that is now mounted. The engine is
    * reused as-is: when the previous page ended with "Continue to the next
    * message" enabled, the pending continuation starts playback immediately on
@@ -362,6 +397,7 @@ export class SpeechController {
     this.pageNext = page.next;
     this.extractPage = page.extract;
     this.blocks = null;
+    this.pageAutoVoice = null;
     this.state.blockCount = 0;
     this.state.nextHref = page.next?.href ?? null;
     this.state.error = null;
@@ -489,6 +525,7 @@ export class SpeechController {
     if (this.state.engine === 'moss') {
       const ready = await this.ensureMossReady();
       if (this.disposed || playId !== this.playSeq || !ready) return;
+      this.pageAutoVoice = this.resolveAutoVoiceForPage();
       if (!this.resolveMossVoice()) {
         await this.loadMossVoices(true);
         if (this.disposed || playId !== this.playSeq) return;
@@ -513,6 +550,12 @@ export class SpeechController {
     if (segments.length === 0) return;
     const engine = this.ensureEngine();
     engine.load(segments);
+    // `load()` puts the engine into idle, so setting the voice here updates
+    // reused engines on auto-next without restarting the previous page.
+    if (moss) {
+      const voice = this.resolveMossVoice();
+      engine.setVoice(voice ? mossVoiceToSpeechVoice(voice) : null);
+    }
     let index = segments.findIndex(
       (segment) => segment.blockIndex === startBlock && segment.isStart
     );
@@ -636,6 +679,7 @@ export class SpeechController {
     this.applyMossKey(mossKey, hasRememberedMossKey(this.local), false);
     this.state.mossModel = loadMossModel(this.local);
     this.state.mossVoiceId = loadMossVoice(this.local);
+    this.pageAutoVoice = this.resolveAutoVoiceForPage();
     if (this.state.engine === 'moss' && this.engine) {
       if (prevModel !== this.state.mossModel) {
         this.rebuildMossEngineIfNeeded();
@@ -686,6 +730,7 @@ export class SpeechController {
     this.state.mossVoicesHasMore = false;
     this.mossNextCursor = null;
     this.latchedMossVoiceId = null;
+    this.pageAutoVoice = null;
     this.mossConfigLoaded = false;
     this.getClient().setApiKey(trimmed);
     this.rebuildMossEngineIfNeeded();
@@ -707,6 +752,7 @@ export class SpeechController {
   setMossVoice(voiceId: string | null): void {
     const next = voiceId && voiceId.trim().length > 0 ? voiceId.trim() : null;
     this.state.mossVoiceId = next;
+    this.pageAutoVoice = next ? null : this.resolveAutoVoiceForPage();
     saveMossVoice(this.local, next);
     if (this.engine && this.engineKind === 'moss') {
       const voice = this.resolveMossVoice();

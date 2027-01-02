@@ -8,6 +8,7 @@ import {
   TTS_MOSS_VOICE_KEY,
   TTS_RATE_KEY,
 } from '../src/lib/tts/settings.ts';
+import { MOSS_AUTO_VOICE_IDS } from '../src/lib/tts/moss/settings.ts';
 
 const TTS_CONTINUE_KEY = 'bot-tts-continue';
 
@@ -36,12 +37,15 @@ class FakeEngine {
     this.rate = options.rate;
     this.voice = options.voice ?? null;
     this.voiceChanges = [];
+    this.events = [];
     FakeEngine.instances.push(this);
   }
   load(segments) {
+    this.events.push('load');
     this.loaded = segments;
   }
   play(index) {
+    this.events.push('play');
     this.played.push(index);
     this.options.onStatusChange?.('playing');
     this.options.onSegmentChange?.(this.loaded[index]);
@@ -66,6 +70,7 @@ class FakeEngine {
     this.rate = rate;
   }
   setVoice(voice) {
+    this.events.push('setVoice');
     this.voice = voice;
     this.voiceChanges.push(voice);
   }
@@ -608,5 +613,158 @@ test('reloadSettings applies stored preferences and cleared defaults without wri
   assert.equal(local.getItem(TTS_RATE_KEY), null);
   assert.equal(local.getItem('bot-tts-auto-next'), null);
   assert.equal(local.getItem(TTS_MOSS_VOICE_KEY), null);
+  controller.dispose();
+});
+
+const jesusBlocksForAuto = [
+  {
+    index: 0,
+    text: 'My dearly beloved daughter, I am with you.',
+    lead: 'A Jesus title.',
+    ranges: [],
+  },
+  { index: 1, text: 'Your Jesus', ranges: [] },
+];
+const maryBlocksForAuto = [
+  { index: 0, text: 'My child, remain close to me.', ranges: [] },
+  { index: 1, text: 'Your beloved Mother', ranges: [] },
+  { index: 2, text: 'Mother of Salvation', ranges: [] },
+];
+
+function makeAutoMossClient(listCalls) {
+  return {
+    setApiKey() {},
+    async fetchConfig() {
+      return { serverKey: false };
+    },
+    async listVoices(query) {
+      listCalls.push(query ?? {});
+      return { voices: [], hasMore: false, nextCursor: null };
+    },
+    async synthesize() {
+      throw new Error('unused');
+    },
+  };
+}
+
+test('MOSS Automatic reads Jesus messages with Osric without requiring the voice dropdown list', async () => {
+  const local = createMemoryStorage({
+    [TTS_ENGINE_KEY]: 'moss',
+    [TTS_MOSS_KEY]: 'test-key',
+  });
+  const listCalls = [];
+  const { controller } = makeController({
+    local,
+    options: {
+      autoStartTimeoutMs: undefined,
+      extract: () => jesusBlocksForAuto,
+      client: makeAutoMossClient(listCalls),
+    },
+  });
+  await controller.play();
+
+  const engine = FakeEngine.instances.at(-1);
+  assert.equal(engine.voice.voiceURI, MOSS_AUTO_VOICE_IDS.jesus);
+  assert.equal(engine.voice.name, 'Osric');
+  assert.equal(listCalls.length, 0, 'no /voices API call is needed to use the fixed IDs');
+  assert.equal(controller.getState().mossVoiceId, null, 'setting stays Automatic');
+  assert.equal(local.getItem(TTS_MOSS_VOICE_KEY), null);
+  controller.dispose();
+});
+
+test('MOSS Automatic switches from Iona to Osric voices on auto-next without disposing the engine', async () => {
+  const local = createMemoryStorage({
+    [TTS_ENGINE_KEY]: 'moss',
+    [TTS_MOSS_KEY]: 'test-key',
+  });
+  const listCalls = [];
+  const { controller, navigations } = makeController({
+    local,
+    options: {
+      autoStartTimeoutMs: undefined,
+      extract: () => maryBlocksForAuto,
+      client: makeAutoMossClient(listCalls),
+    },
+  });
+  controller.setPage(
+    pageFor('mary-page', { href: '/pages/jesus-page', slug: 'jesus-page' }, () => maryBlocksForAuto)
+  );
+  controller.setAutoNext(true);
+  await controller.play();
+
+  const engine = FakeEngine.instances.at(-1);
+  assert.equal(engine.voice.voiceURI, MOSS_AUTO_VOICE_IDS.mary);
+
+  engine.end();
+  assert.deepEqual(navigations, ['/pages/jesus-page']);
+  controller.setPage(pageFor('jesus-page', null, () => jesusBlocksForAuto));
+  await new Promise((resolve) => setTimeout(resolve, 10));
+
+  assert.equal(FakeEngine.instances.length, 1);
+  assert.equal(engine.disposed, false);
+  assert.equal(engine.voice.voiceURI, MOSS_AUTO_VOICE_IDS.jesus);
+  assert.equal(controller.getState().status, 'playing');
+  assert.deepEqual(engine.events.slice(-3), ['load', 'setVoice', 'play']);
+  controller.dispose();
+});
+
+test('a manually chosen MOSS voice overrides Automatic and returning to Automatic restores Osric/Iona', async () => {
+  const local = createMemoryStorage({
+    [TTS_ENGINE_KEY]: 'moss',
+    [TTS_MOSS_KEY]: 'test-key',
+  });
+  const listCalls = [];
+  const { controller } = makeController({
+    local,
+    options: {
+      autoStartTimeoutMs: undefined,
+      extract: () => maryBlocksForAuto,
+      client: makeAutoMossClient(listCalls),
+    },
+  });
+  await controller.play();
+  const engine = FakeEngine.instances.at(-1);
+  assert.equal(engine.voice.voiceURI, MOSS_AUTO_VOICE_IDS.mary);
+
+  controller.setMossVoice(MOSS_AUTO_VOICE_IDS.jesus);
+  assert.equal(engine.voice.voiceURI, MOSS_AUTO_VOICE_IDS.jesus);
+  await controller.play();
+  assert.equal(engine.voice.voiceURI, MOSS_AUTO_VOICE_IDS.jesus);
+
+  controller.setMossVoice(null);
+  assert.equal(engine.voice.voiceURI, MOSS_AUTO_VOICE_IDS.mary);
+  assert.equal(local.getItem(TTS_MOSS_VOICE_KEY), null);
+  assert.equal(listCalls.length, 0);
+  controller.dispose();
+});
+
+test('MOSS Automatic defaults to Osric when the sender is unknown and leaves browser voice alone', async () => {
+  const browser = makeController();
+  await browser.controller.play();
+  assert.equal(FakeEngine.instances.at(-1).voice, null);
+  browser.controller.dispose();
+
+  const local = createMemoryStorage({
+    [TTS_ENGINE_KEY]: 'moss',
+    [TTS_MOSS_KEY]: 'test-key',
+  });
+  const listCalls = [];
+  const { controller } = makeController({
+    local,
+    options: {
+      autoStartTimeoutMs: undefined,
+      extract: () => [
+        { index: 0, text: 'Children, listen to my heart.', ranges: [] },
+        { index: 1, text: 'Your beloved Father', ranges: [] },
+        { index: 2, text: 'God the Most High', ranges: [] },
+      ],
+      client: makeAutoMossClient(listCalls),
+    },
+  });
+  await controller.play();
+  assert.equal(FakeEngine.instances.at(-1).voice?.voiceURI, MOSS_AUTO_VOICE_IDS.jesus);
+  assert.equal(FakeEngine.instances.at(-1).voice?.name, 'Osric');
+  assert.equal(listCalls.length, 0, 'automatic fallback does not need to call /voices');
+  assert.equal(controller.getState().mossVoiceId, null);
   controller.dispose();
 });

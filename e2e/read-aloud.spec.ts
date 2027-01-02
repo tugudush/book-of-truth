@@ -156,3 +156,90 @@ test('the listen bar stays hidden when no speech engine is supported', async ({ 
   await page.goto(MESSAGE);
   await expect(page.locator('.listen-bar')).toBeHidden();
 });
+
+test('MOSS Automatic voices read Mary with Iona and default to Osric until a voice is chosen', async ({
+  page,
+}) => {
+  const OSRIC_ID = '8145ed9d-8938-4eaf-9a33-8a0973585334';
+  const IONA_ID = 'ac3d9ccb-469d-4c90-9c70-6375e803955f';
+
+  const voiceIds: string[] = [];
+  let collecting = true;
+  let voiceListRequests = 0;
+  const frame = Buffer.alloc(417);
+  frame.set([0xff, 0xfb, 0x90, 0x00], 0);
+  const silentMp3 = Buffer.concat([frame, frame, frame, frame]);
+
+  await page.route('**/api/moss/config', (route) => route.fulfill({ json: { serverKey: true } }));
+  await page.route(/\/api\/moss\/voices(?:\?|$)/, (route) => {
+    voiceListRequests += 1;
+    return route.fulfill({
+      json: {
+        data: [
+          {
+            id: OSRIC_ID,
+            name: 'Osric - Calm, Soothing and Meditative',
+            language: 'en-US',
+            accent: 'american',
+            gender: 'male',
+          },
+          {
+            id: IONA_ID,
+            name: 'Iona - Warm, Gentle and Reassuring',
+            language: 'en-US',
+            accent: 'american',
+            gender: 'female',
+          },
+        ],
+        has_more: false,
+        next_cursor: null,
+      },
+    });
+  });
+  await page.route(/\/api\/moss\/speech/, (route) => {
+    const body = route.request().postDataJSON() as { voice_id?: string };
+    if (collecting) voiceIds.push(body.voice_id ?? '');
+    return route.fulfill({ status: 200, contentType: 'audio/mpeg', body: silentMp3 });
+  });
+
+  await page.addInitScript(() => {
+    localStorage.setItem('bot-tts-engine', 'moss');
+  });
+
+  await page.goto('/pages/satans-strategy-is-to-fool-and-deceive-believers-');
+  await page.locator('.listen-settings-btn').click();
+  await expect(page.locator('#listen-moss-voice')).toHaveValue('');
+  await expect(page.getByText(/Automatic uses Iona for messages from Mary/)).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await page.locator('.listen-main').click();
+  await expect.poll(() => voiceIds.length).toBeGreaterThan(0);
+  expect([...new Set(voiceIds)]).toEqual([OSRIC_ID]);
+  expect(voiceListRequests).toBe(0);
+
+  collecting = false;
+  await page.goto('/pages/mother-of-salvation-the-enemies-of-god-will-commi');
+  voiceIds.length = 0;
+  collecting = true;
+  await page.locator('.listen-main').click();
+  await expect.poll(() => voiceIds.length).toBeGreaterThan(0);
+  expect([...new Set(voiceIds)]).toEqual([IONA_ID]);
+  expect(voiceListRequests).toBe(0);
+
+  // Explicitly choosing a voice switches away from Automatic for every message.
+  collecting = false;
+  await page.locator('.listen-settings-btn').click();
+  await page.getByRole('button', { name: 'Load voices', exact: true }).click();
+  await page.locator('#listen-moss-voice').selectOption(IONA_ID);
+  await expect(page.evaluate(() => localStorage.getItem('bot-tts-moss-voice'))).resolves.toBe(
+    IONA_ID
+  );
+  await page.keyboard.press('Escape');
+
+  await page.goto('/pages/satans-strategy-is-to-fool-and-deceive-believers-');
+  voiceIds.length = 0;
+  collecting = true;
+  await page.locator('.listen-main').click();
+  await expect.poll(() => voiceIds.length).toBeGreaterThan(0);
+  expect([...new Set(voiceIds)]).toEqual([IONA_ID]);
+});
