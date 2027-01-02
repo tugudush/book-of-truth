@@ -1,7 +1,8 @@
 /**
  * Normalises text for speech synthesis: collapses whitespace and replaces the
- * typographic characters that engines read badly. It never changes wording —
- * the archive text is spoken as displayed.
+ * typographic characters that engines read badly. A leading `Prayer:` label and
+ * unfilled name-blank placeholders (such as `Saint(s) ______________,`) are
+ * skipped when speaking so recitations start directly with the prayer text.
  */
 export function normalizeSpeechText(text: string): string {
   return text
@@ -13,6 +14,10 @@ export function normalizeSpeechText(text: string): string {
     .replace(/\u2026/g, '...')
     .replace(/\s*\u2014\s*/g, ', ')
     .replace(/(?<=\d)\s*\u2013\s*(?=\d)/g, ' to ')
+    .replace(/^\s*Prayer:\s+/i, '')
+    .replace(/:\s*Saint\(s\)\s*_+,?\s*(\p{L})/gu, (_, ch: string) => `: ${ch.toUpperCase()}`)
+    .replace(/\bSaint\(s\)\s*_+,?\s*(\p{L})/giu, (_, ch: string) => ch.toUpperCase())
+    .replace(/\bSaint\(s\)\s*_+,?\s*/gi, '')
     .replace(/\s+/g, ' ')
     .trim();
 }

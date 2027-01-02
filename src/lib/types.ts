@@ -163,6 +163,7 @@ export interface ResourceIndexItem {
   directDownload: boolean;
   hasMarkdown: boolean;
   fileName?: string;
+  children?: PageNeighbour[];
 }
 
 export interface ResourcesIndex {
@@ -178,4 +179,12 @@ export interface ResourcePageData extends ResourceItem {
   bodyHtml: string;
   pdfHref: string | null;
   directDownload: boolean;
+  /** Sub-pages for split resources (links shown on the overview page). */
+  children?: PageNeighbour[];
+  /** Full weekday switcher links on each split sub-page (labels are short, for buttons). */
+  siblings?: PageNeighbour[];
+  /** Parent overview page on each split sub-page. */
+  parent?: PageNeighbour;
+  prev?: PageNeighbour | null;
+  next?: PageNeighbour | null;
 }

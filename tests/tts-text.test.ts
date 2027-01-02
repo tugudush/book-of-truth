@@ -18,6 +18,30 @@ test('normalizeSpeechText normalises typographic characters without changing wor
   assert.equal(normalizeSpeechText('St. Paul said (see note)'), 'St. Paul said (see note)');
 });
 
+test('normalizeSpeechText skips unfilled saint name-blank placeholders for speech', () => {
+  assert.equal(
+    normalizeSpeechText(
+      'Ask your favourite saint(s) to join you in prayer and to intercede for you and your family: Saint(s) ______________, join me in these prayers and act as an intercessor for me and my family. Amen.'
+    ),
+    'Ask your favourite saint(s) to join you in prayer and to intercede for you and your family: Join me in these prayers and act as an intercessor for me and my family. Amen.'
+  );
+  assert.equal(
+    normalizeSpeechText('Saint(s) _____ join us in these prayers. Amen.'),
+    'Join us in these prayers. Amen.'
+  );
+});
+
+test('normalizeSpeechText drops a leading Prayer: label only at the start', () => {
+  assert.equal(
+    normalizeSpeechText('Prayer: Jesus forgive me, for I have sinned.'),
+    'Jesus forgive me, for I have sinned.'
+  );
+  assert.equal(
+    normalizeSpeechText('A short prayer: Jesus forgive me.'),
+    'A short prayer: Jesus forgive me.'
+  );
+});
+
 test('decodeEntities decodes named and numeric entities', () => {
   assert.equal(
     decodeEntities('a &amp; b &lt;c&gt; &quot;d&quot; &apos;e&apos;'),

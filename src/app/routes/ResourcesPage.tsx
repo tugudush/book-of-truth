@@ -71,6 +71,17 @@ export function ResourcesPage() {
                           Read text
                         </Link>
                       </span>
+                    ) : item.children?.length ? (
+                      <div className="toc-group">
+                        <Link to={`/resources/${item.slug}`}>{item.title}</Link>
+                        <ul className="resource-sub-list">
+                          {item.children.map((child) => (
+                            <li key={child.slug}>
+                              <Link to={`/resources/${child.slug}`}>{child.title}</Link>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
                     ) : (
                       <Link to={`/resources/${item.slug}`}>{item.title}</Link>
                     )}

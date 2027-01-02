@@ -2,19 +2,19 @@ import { expect, test } from '@playwright/test';
 
 test('query, show more, exact phrase, filters, and URL sync', async ({ page }) => {
   await page.goto('/search');
-  await expect(page.locator('#status')).toHaveText('1571 pages indexed.');
+  await expect(page.locator('#status')).toHaveText('1579 pages indexed.');
 
   await page.locator('#q').fill('mercy');
-  await expect(page.locator('#status')).toHaveText('Showing 50 of 725 results');
+  await expect(page.locator('#status')).toHaveText('Showing 50 of 732 results');
   await expect(page.locator('.result')).toHaveCount(50);
   await expect(page).toHaveURL(/q=mercy/);
 
   await page.locator('#show-more').click();
   await expect(page.locator('.result')).toHaveCount(100);
-  await expect(page.locator('#status')).toHaveText('Showing 100 of 725 results');
+  await expect(page.locator('#status')).toHaveText('Showing 100 of 732 results');
 
   await page.locator('#exact').check();
-  await expect(page.locator('#status')).toHaveText('Showing 50 of 725 results for “mercy”');
+  await expect(page.locator('#status')).toHaveText('Showing 50 of 732 results for “mercy”');
   await expect(page).toHaveURL(/exact=1/);
 
   await page.locator('#type').selectOption('resource');
@@ -85,7 +85,7 @@ test('invalid URL filters are ignored with a notice, and date ranges are validat
 
   await page.locator('#reset-filters').click();
   await expect(page.locator('#filter-error')).toBeHidden();
-  await expect(page.locator('#status')).toHaveText('Showing 50 of 725 results');
+  await expect(page.locator('#status')).toHaveText('Showing 50 of 732 results');
 });
 
 test('failed search index load shows retry and recovers', async ({ page }) => {
@@ -102,7 +102,7 @@ test('failed search index load shows retry and recovers', async ({ page }) => {
 
   fail = false;
   await page.locator('#retry').click();
-  await expect(page.locator('#status')).toHaveText('1571 pages indexed.');
+  await expect(page.locator('#status')).toHaveText('1579 pages indexed.');
   await expect(page.locator('#retry')).toBeHidden();
   await expect(page.locator('#search-error')).toBeHidden();
 });
@@ -173,6 +173,6 @@ test('My notes and Bookmark notes scopes search local notes without fetching the
 
   // Switching to Archive fetches the archive index and shows indexed status.
   await page.goto('/search');
-  await expect(page.locator('#status')).toHaveText('1571 pages indexed.');
+  await expect(page.locator('#status')).toHaveText('1579 pages indexed.');
   expect(indexRequests).toBeGreaterThan(0);
 });

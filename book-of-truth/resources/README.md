@@ -95,4 +95,6 @@ Each resource below is a PDF from the source site, converted to Markdown (text p
 
 ## Crusade Prayer Booklets
 
-- [Daily Crusade Prayers](068%20-%20Daily%20Crusade%20Prayers.md) — Crusade Prayers grouped by daily theme *(1.1 MB .pdf)*
+- [Daily Crusade Prayers](068%20-%20Daily%20Crusade%20Prayers.md) — Crusade Prayers grouped by daily theme *(1.1 MB .pdf)* (split into separate [daily and Monday–Sunday pages](daily-crusade-prayers/README.md) in the web app)
+  - [Daily Prayers](daily-crusade-prayers/daily-prayers.md)
+  - [Monday](daily-crusade-prayers/monday.md) · [Tuesday](daily-crusade-prayers/tuesday.md) · [Wednesday](daily-crusade-prayers/wednesday.md) · [Thursday](daily-crusade-prayers/thursday.md) · [Friday](daily-crusade-prayers/friday.md) · [Saturday](daily-crusade-prayers/saturday.md) · [Sunday](daily-crusade-prayers/sunday.md)

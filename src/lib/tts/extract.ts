@@ -194,7 +194,7 @@ export function extractBlocks(root: NodeLike | readonly NodeLike[]): SpeechBlock
     acc.parts = [];
     acc.ranges = [];
     acc.brCount = 0;
-    if (!text) return;
+    if (!text || /^Sign of the Cross\.?$/i.test(text)) return;
     blocks.push({ index: 0, text, ranges });
   };
 

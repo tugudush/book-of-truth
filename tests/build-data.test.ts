@@ -162,11 +162,64 @@ test('resources index and payloads match the snapshot and ship PDFs from assets/
   }
 });
 
+test('Daily Crusade Prayers splits into separate Daily and Monday–Sunday pages', () => {
+  const index = readJson<ResourcesIndex>('resources', 'index.json');
+  const items = index.categories.flatMap((category) => category.items);
+  assert.equal(items.length, 61);
+
+  const expectedOrder = [
+    'daily-crusade-prayers-daily',
+    'daily-crusade-prayers-monday',
+    'daily-crusade-prayers-tuesday',
+    'daily-crusade-prayers-wednesday',
+    'daily-crusade-prayers-thursday',
+    'daily-crusade-prayers-friday',
+    'daily-crusade-prayers-saturday',
+    'daily-crusade-prayers-sunday',
+  ];
+
+  const hubItem = items.find((item) => item.slug === 'daily-crusade-prayers.68');
+  assert.deepEqual(
+    hubItem?.children?.map((child) => child.slug),
+    expectedOrder
+  );
+
+  const hub = readJson<ResourcePageData>('resources', 'daily-crusade-prayers.68.json');
+  assert.equal(hub.children?.length, 8);
+
+  const daily = readJson<ResourcePageData>('resources', 'daily-crusade-prayers-daily.json');
+  assert.match(daily.title, /^Daily Prayers/);
+  assert.equal(daily.prev, null);
+  assert.equal(daily.next?.slug, 'daily-crusade-prayers-monday');
+  assert.equal(daily.siblings?.length, 8);
+  assert.equal(daily.parent?.slug, 'daily-crusade-prayers.68');
+  assert.match(daily.bodyHtml, /Litany Prayer \(1\)/);
+  assert.match(daily.bodyHtml, /Litany Prayer \(6\)/);
+  assert.match(daily.bodyHtml, /Closing Prayers/);
+
+  for (let i = 1; i < expectedOrder.length; i += 1) {
+    const slug = expectedOrder[i]!;
+    const page = readJson<ResourcePageData>('resources', `${slug}.json`);
+    assert.equal(page.siblings?.length, 8);
+    assert.equal(page.parent?.slug, 'daily-crusade-prayers.68');
+    assert.equal(page.prev?.slug, expectedOrder[i - 1]);
+    assert.equal(page.next?.slug ?? null, expectedOrder[i + 1] ?? null);
+    assert.equal(page.pdfHref, hub.pdfHref);
+    assert.doesNotMatch(page.bodyHtml, /Litany Prayer \(1\)/);
+  }
+
+  const monday = readJson<ResourcePageData>('resources', 'daily-crusade-prayers-monday.json');
+  assert.match(monday.bodyHtml, /Crusade Prayer \(2\)/);
+
+  const sunday = readJson<ResourcePageData>('resources', 'daily-crusade-prayers-sunday.json');
+  assert.equal(sunday.prev?.title, 'Saturday');
+});
+
 test('search index mirrors page and resource entries with __BASE__ hrefs', () => {
   const entries = readJson<SearchEntry[]>('search-index.json');
-  assert.equal(entries.length, 1571);
+  assert.equal(entries.length, 1579);
   assert.equal(entries.filter((entry) => entry.kind === 'page').length, 1510);
-  assert.equal(entries.filter((entry) => entry.kind === 'resource').length, 61);
+  assert.equal(entries.filter((entry) => entry.kind === 'resource').length, 69);
 
   const intro = entries.find((entry) => entry.slug === 'intro');
   assert.equal(intro?.href, '__BASE__/pages/intro');
@@ -179,9 +232,18 @@ test('search index mirrors page and resource entries with __BASE__ hrefs', () =>
     assert.match(entry.href, /^__BASE__\/resources\/files\//);
   }
   const parsed = resources.filter((entry) => !entry.download);
-  assert.equal(parsed.length, 18);
+  assert.equal(parsed.length, 26);
   for (const entry of parsed) {
     assert.equal(entry.href, `__BASE__/resources/${entry.slug}`);
+  }
+
+  for (const slug of [
+    'daily-crusade-prayers-daily',
+    'daily-crusade-prayers-monday',
+    'daily-crusade-prayers-sunday',
+  ]) {
+    const entry = entries.find((candidate) => candidate.slug === slug);
+    assert.ok(entry && entry.text.length > 0, `Missing search text for ${slug}`);
   }
 });
 
