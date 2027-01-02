@@ -14,6 +14,7 @@ import {
   filterSearchHits,
   highlightTerms,
   searchEntries,
+  suggestQueryCorrection,
   validateDateRange,
   type SearchHit,
 } from '../../lib/search.ts';
@@ -251,6 +252,11 @@ export function SearchPage() {
     setVisibleCount(Math.min(BATCH_SIZE, hits.length));
   }, [hits]);
 
+  const suggestion = useMemo(() => {
+    if (!activeEntries || dateError || hits.length > 0 || !appliedQ.trim()) return null;
+    return suggestQueryCorrection(activeEntries, appliedQ, { exactPhrase: filters.exact });
+  }, [activeEntries, appliedQ, dateError, hits.length, filters.exact]);
+
   const clearNotice = () => {
     invalidRef.current = [];
     setFilterNotice(null);
@@ -397,7 +403,7 @@ export function SearchPage() {
           <span>Exact phrase</span>
         </label>
         <span className="search-hint" id="search-hint">
-          Or wrap phrases in &ldquo;quotes&rdquo;
+          Or use &ldquo;quotes&rdquo; for phrases, OR, or -exclude
         </span>
       </div>
       <div className="search-filters" role="group" aria-label="Filter results">
@@ -457,6 +463,19 @@ export function SearchPage() {
       <p className="status" id="status" aria-live="polite">
         {status}
       </p>
+      {suggestion && (
+        <p className="search-suggestion" id="did-you-mean">
+          Did you mean{' '}
+          <button
+            type="button"
+            className="btn-link"
+            onClick={() => onControlChange({ q: suggestion })}
+          >
+            {suggestion}
+          </button>
+          ?
+        </p>
+      )}
       <p className="search-error" id="filter-error" role="alert" hidden={!filterError}>
         {filterError ?? ''}
       </p>

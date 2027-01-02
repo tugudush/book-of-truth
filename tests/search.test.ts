@@ -7,7 +7,9 @@ import {
   highlightTerms,
   parseSearchTerms,
   searchEntries,
+  suggestQueryCorrection,
   validateDateRange,
+  damerauLevenshtein,
 } from '../src/lib/search.ts';
 import { isValidIsoDate, normalizeSearchDate } from '../src/lib/dates.ts';
 import { readFileSync } from 'node:fs';
@@ -186,6 +188,245 @@ test('searchEntries ranks title phrases and title term coverage deterministicall
   );
 });
 
+test('search, snippets, and highlights treat thousands separators as optional', () => {
+  const entries = [
+    {
+      kind: 'page',
+      slug: 'comma',
+      href: '/pages/comma',
+      title: 'The reign of 1,000 years',
+      date: '',
+      section: 'Volume I',
+      text: 'Peace on Earth for 1,000 years and 10,000 days.',
+    },
+    {
+      kind: 'page',
+      slug: 'plain',
+      href: '/pages/plain',
+      title: 'Paradise',
+      date: '',
+      section: 'Volume II',
+      text: 'Lasts 1000 years and 10000 days, plus 1,000,000 graces.',
+    },
+  ];
+
+  assert.deepEqual(
+    searchEntries(entries, '1000').hits.map((h) => h.entry.slug),
+    ['comma', 'plain']
+  );
+  assert.deepEqual(
+    searchEntries(entries, '1,000').hits.map((h) => h.entry.slug),
+    ['comma', 'plain']
+  );
+  assert.deepEqual(
+    searchEntries(entries, '"1000 years"').hits.map((h) => h.entry.slug),
+    ['comma', 'plain']
+  );
+  assert.deepEqual(
+    searchEntries(entries, '1000000').hits.map((h) => h.entry.slug),
+    ['plain']
+  );
+  assert.deepEqual(
+    searchEntries(entries, '1,000,000').hits.map((h) => h.entry.slug),
+    ['plain']
+  );
+
+  const snippet = buildSnippet('Peacemakers reign for 1,000 years in glory.', ['1000 years']);
+  assert.equal(snippet.matched, true);
+  assert.match(snippet.text, /1,000 years/);
+  assert.equal(
+    highlightTerms('Reign for 1,000 years and 1000 days', ['1000 years']),
+    'Reign for <mark>1,000 years</mark> and 1000 days'
+  );
+  assert.equal(
+    highlightTerms('Costs $1,000 (or $1000)', ['$1,000']),
+    'Costs <mark>$1,000</mark> (or <mark>$1000</mark>)'
+  );
+
+  assert.deepEqual(
+    searchEntries(entries, 'thousand')
+      .hits.map((h) => h.entry.slug)
+      .sort(),
+    ['comma', 'plain']
+  );
+  assert.equal(
+    highlightTerms('A thousand years and thousands more; 2,000 later', ['1000']),
+    'A <mark>thousand</mark> years and <mark>thousands</mark> more; 2,000 later'
+  );
+  assert.equal(
+    buildSnippet('Written thousands upon a thousand years ago.', ['1000']).matched,
+    true
+  );
+});
+
+test('spelling equivalents match both US and UK forms and highlight the actual text', () => {
+  const entries = [
+    {
+      kind: 'page',
+      slug: 'a',
+      href: '/a',
+      title: 'Saviour',
+      date: '',
+      section: '',
+      text: 'Our Saviour has honour and favour.',
+    },
+    {
+      kind: 'page',
+      slug: 'b',
+      href: '/b',
+      title: 'Savior',
+      date: '',
+      section: '',
+      text: 'The savior honors us with grace.',
+    },
+  ];
+  assert.deepEqual(
+    searchEntries(entries, 'savior')
+      .hits.map((h) => h.entry.slug)
+      .sort(),
+    ['a', 'b']
+  );
+  assert.deepEqual(
+    searchEntries(entries, '"our savior"').hits.map((h) => h.entry.slug),
+    ['a']
+  );
+  assert.deepEqual(
+    searchEntries(entries, 'honour')
+      .hits.map((h) => h.entry.slug)
+      .sort(),
+    ['a', 'b']
+  );
+  assert.equal(
+    highlightTerms('Saviour of my Saviour', ['savior']),
+    '<mark>Saviour</mark> of my <mark>Saviour</mark>'
+  );
+});
+
+test('accent, diacritic, dash, and curly-apostrophe normalization preserve offsets', () => {
+  const entries = [
+    {
+      kind: 'page',
+      slug: 'accents',
+      href: '/a',
+      title: '',
+      date: '',
+      section: '',
+      text: 'María’s café proclaimed God’s love—eternal.',
+    },
+    {
+      kind: 'page',
+      slug: 'plain',
+      href: '/b',
+      title: '',
+      date: '',
+      section: '',
+      text: "Marias cafe proclaimed God's love-eternal.",
+    },
+  ];
+  assert.deepEqual(
+    searchEntries(entries, "Maria's").hits.map((h) => h.entry.slug),
+    ['accents']
+  );
+  assert.deepEqual(
+    searchEntries(entries, 'cafe').hits.map((h) => h.entry.slug),
+    ['accents', 'plain']
+  );
+  assert.deepEqual(
+    searchEntries(entries, 'love eternal')
+      .hits.map((h) => h.entry.slug)
+      .sort(),
+    ['accents', 'plain']
+  );
+  assert.equal(highlightTerms('God’s love—eternal', ['God’s']), '<mark>God’s</mark> love—eternal');
+  assert.equal(
+    highlightTerms("Accents: María & God's", ['maria', "god's"]),
+    "Accents: <mark>María</mark> &amp; <mark>God's</mark>"
+  );
+});
+
+test('query operators support OR groups, exclusions, and trailing star prefixes', () => {
+  const entries = [
+    {
+      kind: 'page',
+      slug: 'mercy-only',
+      href: '',
+      title: '',
+      date: '',
+      section: '',
+      text: 'Divine mercy overflows.',
+    },
+    {
+      kind: 'page',
+      slug: 'pity-sheep',
+      href: '',
+      title: '',
+      date: '',
+      section: '',
+      text: 'Have pity on the sheep.',
+    },
+    {
+      kind: 'page',
+      slug: 'mercy-sheep',
+      href: '',
+      title: '',
+      date: '',
+      section: '',
+      text: 'Mercy for the sheep and mercy alone.',
+    },
+  ];
+  assert.deepEqual(
+    searchEntries(entries, 'sheep mercy').hits.map((h) => h.entry.slug),
+    ['mercy-sheep']
+  );
+  assert.deepEqual(
+    searchEntries(entries, 'mercy OR pity')
+      .hits.map((h) => h.entry.slug)
+      .sort(),
+    ['mercy-only', 'mercy-sheep', 'pity-sheep']
+  );
+  assert.deepEqual(
+    searchEntries(entries, 'mercy OR pity sheep')
+      .hits.map((h) => h.entry.slug)
+      .sort(),
+    ['mercy-sheep', 'pity-sheep']
+  );
+  const excluded = searchEntries(entries, 'mercy -sheep');
+  assert.deepEqual(
+    excluded.hits.map((h) => h.entry.slug),
+    ['mercy-only']
+  );
+  assert.deepEqual(excluded.terms, ['mercy']);
+  assert.deepEqual(
+    searchEntries(entries, 'mercy -"Divine mercy"').hits.map((h) => h.entry.slug),
+    ['mercy-sheep']
+  );
+  assert.deepEqual(
+    searchEntries(entries, 'merc*')
+      .hits.map((h) => h.entry.slug)
+      .sort(),
+    ['mercy-only', 'mercy-sheep']
+  );
+  // Lowercase "or" remains an ordinary required word (only uppercase OR is an operator).
+  assert.deepEqual(searchEntries(entries, 'mercy or pity').hits, []);
+});
+
+test('typo suggestions find close high-frequency corpus words via Damerau-Levenshtein', () => {
+  assert.equal(damerauLevenshtein('savoiur', 'saviour'), 1);
+  assert.equal(damerauLevenshtein('kitten', 'sitting'), 3);
+  assert.equal(damerauLevenshtein('abc', 'abcdefg', 2), 3);
+
+  const text = Array(20)
+    .fill('Our Saviour pours infinite mercy and tenderness on souls.')
+    .join(' ');
+  const entries = [
+    { kind: 'page', slug: 'p', href: '', title: 'Saviour', date: '', section: '', text },
+  ];
+  assert.equal(suggestQueryCorrection(entries, 'savoiur'), 'saviour');
+  assert.equal(suggestQueryCorrection(entries, 'tendernese'), 'tenderness');
+  assert.equal(suggestQueryCorrection(entries, 'mercy'), null);
+  assert.equal(suggestQueryCorrection(entries, 'savoiur phrase'), null);
+});
+
 test('filterSearchHits applies kind, section, and inclusive date bounds', () => {
   const { hits } = searchEntries(sampleEntries, 'living');
   assert.deepEqual(
@@ -262,4 +503,20 @@ test('archive search baseline preserves match sets and normalized date coverage'
   for (const [query, count] of baseline) {
     assert.equal(searchEntries(entries, query).hits.length, count, query);
   }
+
+  const plainCount = searchEntries(entries, '1000').hits.length;
+  const commaCount = searchEntries(entries, '1,000').hits.length;
+  assert.ok(plainCount > 0);
+  assert.equal(plainCount, commaCount);
+  assert.equal(
+    searchEntries(entries, '"1000 years"').hits.length,
+    searchEntries(entries, '"1,000 years"').hits.length
+  );
+  assert.ok(searchEntries(entries, '"1000 years"').hits.length > 0);
+
+  const wordThousandHits = searchEntries(entries, 'thousand').hits.length;
+  const numericThousandHits = searchEntries(entries, '1000').hits.length;
+  assert.ok(numericThousandHits > 23);
+  assert.equal(wordThousandHits, numericThousandHits);
+  assert.equal(searchEntries(entries, '1,000').hits.length, numericThousandHits);
 });
