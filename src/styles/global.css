@@ -908,6 +908,20 @@ footer.site {
   font-size: 0.78rem;
 }
 
+.search-suggestion {
+  margin: 0 0 0.75rem;
+}
+
+.btn-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .result {
   background: var(--panel);
   border: 1px solid var(--rule);

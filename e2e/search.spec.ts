@@ -28,6 +28,38 @@ test('query, show more, exact phrase, filters, and URL sync', async ({ page }) =
   await expect(page).toHaveURL(/section=/);
 });
 
+test('1000, 1,000, and thousand match digits and word variants with highlighting', async ({
+  page,
+}) => {
+  await page.goto('/search?q=1000');
+  await expect(page.locator('#status')).toHaveText(/results?$/);
+  await expect(page.locator('.result mark').first()).toContainText(/1,?000|thousands?/i);
+
+  await page.locator('#q').fill('1,000');
+  await expect(page).toHaveURL(/q=1%2C000/);
+  await expect(page.locator('.result mark').first()).toContainText(/1,?000|thousands?/i);
+
+  await page.locator('#q').fill('thousand');
+  await expect(page).toHaveURL(/q=thousand/);
+  await expect(page.locator('.result mark').first()).toBeVisible();
+});
+
+test('spelling equivalents, OR/exclude operators, and typo suggestions', async ({ page }) => {
+  await page.goto('/search?q=savior');
+  await expect(page.locator('#status')).not.toHaveText('No results found.');
+  await expect(page.locator('.result mark', { hasText: 'Saviour' }).first()).toBeVisible();
+
+  await page.locator('#q').fill('savior -paradise');
+  await expect(page).toHaveURL(/savior/);
+
+  await page.locator('#q').fill('mercyy');
+  await expect(page.locator('#status')).toHaveText('No results found.');
+  await expect(page.locator('#did-you-mean')).toBeVisible();
+  await page.locator('#did-you-mean button').click();
+  await expect(page.locator('#q')).toHaveValue('mercy');
+  await expect(page.locator('#status')).not.toHaveText('No results found.');
+});
+
 test('invalid URL filters are ignored with a notice, and date ranges are validated', async ({
   page,
 }) => {
